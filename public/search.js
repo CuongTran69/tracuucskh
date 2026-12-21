@@ -300,6 +300,32 @@ const TYPO_ALIASES = new Map([
 ]);
 
 const PRODUCT_CODE_RE = /^(?:tq\d{2,4}|tthl(?:89k)?|[a-z]{2,5}\d{2,4})$/;
+const SHOP_CODE_RE = /^(?:tq\d+[a-z]?|tthl(?:89k)?)$/;
+// Only unmistakable policy wording may replace a product's own rows. Loose intents
+// ("bao lau", "cham") also occur in product questions such as "hẹn được bao lâu", "chạm khắc".
+const POLICY_PHRASE_RE =
+  /\b(?:ship|giao|nhan hang|(?:bao lau|may ngay|bn ngay) (?:thi |moi |la )*(?:nhan|toi)|kiem hang|kiem tra hang|check hang|dong kiem|xem hang|doi tra|bao hanh|bh|chuyen khoan|stk|so lua|lua dao|che dat|che mac|che gia|gia cao)\b/;
+const GENERAL_GROUPS = new Set(["chung", "telesale", "other"]);
+const LEGACY_ATTRIBUTE_PATTERNS = [
+  ["spec_info", /chat lieu|nhua|dong thau|silicon|abs|thep/],
+  ["spec_size", /kich thuoc|\d+x\d+/],
+  ["spec_style", /doi mau|mau sac|\d mau/],
+  ["spec_features", /che do|tu xoay|chinh sang|\bpin\b/],
+  ["spec_howto", /cach dan|cach dung|ve sinh|rua/],
+  ["spec_package", /\bkem\b|phu kien/],
+  ["spec_warnings", /khong hua|khong cam ket|khong dung|luu y/],
+];
+const ATTRIBUTE_INTENTS = new Set([
+  ...LEGACY_ATTRIBUTE_PATTERNS.map(([intent]) => intent),
+  "spec_usage",
+  "price",
+  "weight",
+  "socket",
+  "signal",
+  "router_reset",
+  "no_battery",
+  "waterproof",
+]);
 const itemIndexCache = new WeakMap();
 const specIndexCache = new WeakMap();
 const preparedQueryCache = new Map();
@@ -677,8 +703,9 @@ function detectIntents(normQuery) {
     !hasAny(text, [" nang ", " ngay ", " ship "]);
   if (price) intents.push("price");
 
-  if (hasAny(text, [" nang ", " gam ", " gram ", " kg ", " can nang "])) intents.push("weight");
+  if (/ (?:gam|gram|kg) /.test(text) || /(?<! cong| chuc| tinh| kha| ky) nang /.test(text)) intents.push("weight");
   if (hasAny(text, [" duoi ", " dui "])) intents.push("socket");
+  if (hasAny(text, [" che dat ", " che mac ", " che gia ", " gia cao "])) intents.push("price_objection");
 
   const familyPickup = hasAny(text, [
     " nguoi nha ",
@@ -876,12 +903,28 @@ function applyShorthandNormalization(words) {
   return expanded;
 }
 
+function withoutProductWords(contentWords, phrase, productCodes) {
+  return contentWords.filter(
+    (word) =>
+      !productCodes.has(word) &&
+      !SHOP_CODE_RE.test(word) &&
+      !KNOWN_PRODUCT_ALIASES.some(
+        (entry) =>
+          productCodes.has(entry.code) &&
+          entry.phrases.some((p) => phrase.includes(p) && p.split(" ").includes(word)),
+      ),
+  );
+}
+
 export function prepareQuery(query) {
   const rawKey = String(query ?? "");
   const cached = preparedQueryCache.get(rawKey);
   if (cached) return cached;
 
-  const phrase = normalizeSearchText(rawKey);
+  // Accept sloppy code typing: "tq.87", "t q87", "tq87chat lieu"
+  const phrase = normalizeSearchText(rawKey)
+    .replace(/\bt\s?q\s*(\d+)/g, "tq$1")
+    .replace(/\b(tq\d{2,4})([a-z]{2,})/g, "$1 $2");
   const rawWords = applyShorthandNormalization(phrase ? phrase.split(" ") : []);
   const normalizedPhrase = rawWords.join(" ");
   const intents = detectIntents(normalizedPhrase);
@@ -994,15 +1037,7 @@ export function prepareQuery(query) {
     expansions.add("cham");
   }
 
-  const nonProductWords = contentWords.filter(
-    (word) =>
-      !productCodes.has(word) &&
-      !KNOWN_PRODUCT_ALIASES.some(
-        (entry) =>
-          productCodes.has(entry.code) &&
-          entry.phrases.some((p) => normalizedPhrase.includes(p) && p.split(" ").includes(word)),
-      ),
-  );
+  const nonProductWords = withoutProductWords(contentWords, normalizedPhrase, productCodes);
 
   const highlightFuzzyWords = [...new Set([...rawWords, ...contentWords, ...productCodes])]
     .filter(
@@ -1223,8 +1258,12 @@ function intentScore(indexed, prepared) {
     boost(/kich thuoc|can nang|dui|binh nao/.test(question), -40);
   }
   if (prepared.intents.includes("weight")) {
-    boost(/can nang|nang|110g|thong so|chat lieu/.test(haystack), 220);
+    boost(/can nang|(?<!cong |tinh |chuc |kha )\bnang\b|\d(?:g|kg|gam)\b|thong so|chat lieu/.test(haystack), 220);
+    boost(prepared.productCodes.length > 0 && /\d(?:g|kg|gam)\b/.test(haystack), 120);
     boost(/\bgia\b/.test(question), -60);
+  }
+  if (prepared.intents.includes("price_objection")) {
+    boost(/che gia/.test(question), 460);
   }
   if (prepared.intents.includes("socket")) {
     boost(/dui/.test(primary), 260);
@@ -1424,38 +1463,89 @@ export function matchesQuery(item, query) {
   return matchesPrepared(getIndexedItem(item), prepareQuery(query));
 }
 
-function resolveDynamicProductCodes(items, prepared) {
-  if (prepared.productCodes.length) return prepared.productCodes;
-  const codes = new Set();
-  for (const item of items) {
-    const indexed = getIndexedItem(item);
-    if (!indexed.codeTokens.length) continue;
-    const hit = prepared.contentWords.some(
-      (word) => word.length >= 3 && indexed.codeTokens.includes(word),
-    );
-    if (hit) codes.add(indexed.group);
-  }
-  return [...codes];
+function isGeneralGroup(group) {
+  return GENERAL_GROUPS.has(group);
 }
 
-export function searchItems(items, query) {
+// A code the user typed is a hard constraint: it overrides products merely guessed from
+// synonyms, and a code missing from the Sheet must never fall through to another product.
+function resolveProductLock(indexedEntries, prepared) {
+  const typedWords = new Set();
+  const productCodes = new Set();
+  for (const { codeTokens, group } of indexedEntries) {
+    for (const word of prepared.contentWords) {
+      if (word.length >= 3 && codeTokens.includes(word)) {
+        typedWords.add(word);
+        productCodes.add(group);
+      }
+    }
+  }
+  const unknownCode = !typedWords.size && prepared.contentWords.some((word) => SHOP_CODE_RE.test(word));
+  if (!typedWords.size && !unknownCode) return { typedCode: false, unknownCode, prepared };
+
+  for (const word of prepared.contentWords) {
+    if (typedWords.has(word) || SHOP_CODE_RE.test(word)) productCodes.add(word);
+  }
+  return {
+    typedCode: true,
+    unknownCode,
+    prepared: {
+      ...prepared,
+      productCodes: [...productCodes],
+      nonProductWords: withoutProductWords(prepared.contentWords, prepared.phrase, productCodes),
+    },
+  };
+}
+
+// Older products answer several attributes in one row without naming them in the question
+// (e.g. "Đèn nhựa PVC" for "chất liệu"), so rank those rows by what they actually contain.
+function legacyAttributeScore(indexed, prepared) {
+  if (/^\d /.test(indexed.question.norm)) return 0;
+  let score = 0;
+  for (const [intent, pattern] of LEGACY_ATTRIBUTE_PATTERNS) {
+    if (!prepared.intents.includes(intent)) continue;
+    if (pattern.test(indexed.question.norm)) score += 200;
+    else if (pattern.test(indexed.fullText)) score += 120;
+  }
+  return score;
+}
+
+function asksProductAttribute(prepared) {
+  if (!prepared.intents.length) return prepared.rawWords.includes("combo");
+  return prepared.intents.every((intent) => ATTRIBUTE_INTENTS.has(intent));
+}
+
+// `catalog` is the unfiltered list, so a code hidden by the current filter is not mistaken for unknown.
+export function searchItems(items, query, catalog = items) {
   if (!String(query ?? "").trim()) return items;
   const prepared = prepareQuery(query);
-  const dynamicCodes = resolveDynamicProductCodes(items, prepared);
-  const effectivePrepared =
-    dynamicCodes.length === prepared.productCodes.length
-      ? prepared
-      : { ...prepared, productCodes: dynamicCodes };
+  const { prepared: effectivePrepared, typedCode } = resolveProductLock(catalog.map(getIndexedItem), prepared);
+  const hasNonProductQuery = effectivePrepared.nonProductWords.length > 0;
+  const asksPolicy = hasNonProductQuery && !asksProductAttribute(effectivePrepared);
+  const isDedicatedPolicyRow = (indexed) =>
+    POLICY_PHRASE_RE.test(effectivePrepared.phrase) && intentScore(indexed, effectivePrepared) >= 300;
+  const matchesAllNonProductWords = (indexed) =>
+    matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords).length ===
+    effectivePrepared.nonProductWords.length;
+  const productUnavailable =
+    typedCode && !items.some((item) => matchesProductLock(getIndexedItem(item), effectivePrepared));
   const phrasePrepared =
     effectivePrepared.phrase === String(query) ? effectivePrepared : prepareQuery(effectivePrepared.phrase);
 
   let pool = items.filter((item) => {
     const indexed = getIndexedItem(item);
+    if (productUnavailable) {
+      return (
+        asksPolicy &&
+        isGeneralGroup(indexed.group) &&
+        (isDedicatedPolicyRow(indexed) || matchesAllNonProductWords(indexed))
+      );
+    }
     return isRelevant(indexed, effectivePrepared) || matchesPrepared(indexed, phrasePrepared);
   });
 
   // Fallback to exclusion mentions if nothing matched positively (e.g. "o cam 220v", "den doi dau")
-  if (!pool.length && effectivePrepared.contentWords.length) {
+  if (!pool.length && !productUnavailable && effectivePrepared.contentWords.length) {
     pool = items.filter((item) => {
       const indexed = getIndexedItem(item);
       return effectivePrepared.contentWords.every((word) =>
@@ -1466,7 +1556,6 @@ export function searchItems(items, query) {
 
   if (effectivePrepared.productCodes.length) {
     const locked = pool.filter((item) => matchesProductLock(getIndexedItem(item), effectivePrepared));
-    const hasNonProductQuery = effectivePrepared.nonProductWords.length > 0;
     const lockedAnswersPolicy =
       !hasNonProductQuery ||
       locked.some((item) => {
@@ -1477,26 +1566,22 @@ export function searchItems(items, query) {
           (effectivePrepared.intents.length && intentScore(indexed, effectivePrepared) >= 120)
         );
       });
-    const policyOutsideLock =
-      hasNonProductQuery &&
-      !lockedAnswersPolicy &&
-      pool.some((item) => {
-        const indexed = getIndexedItem(item);
-        if (matchesProductLock(indexed, effectivePrepared)) return false;
-        const matchedNonProd = matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords);
-        return matchedNonProd.length === effectivePrepared.nonProductWords.length;
-      });
+    // Only shared policy / telesale rows may replace the product's own rows, never another product
+    const bestLockedIntent = Math.max(0, ...locked.map((item) => intentScore(getIndexedItem(item), effectivePrepared)));
+    // Shipping promos live in each product's price row, so they never get replaced this way
+    const allowIntentOverride = bestLockedIntent < 100 && !effectivePrepared.intents.includes("ship_fee");
+    const policyHits = asksPolicy
+      ? pool.filter((item) => {
+          const indexed = getIndexedItem(item);
+          if (!isGeneralGroup(indexed.group)) return false;
+          // A dedicated policy row beats product rows that only share a few words with the question
+          if (allowIntentOverride && isDedicatedPolicyRow(indexed)) return true;
+          return !lockedAnswersPolicy && matchesAllNonProductWords(indexed);
+        })
+      : [];
 
-    if (locked.length && !policyOutsideLock) {
-      pool = locked;
-    } else if (policyOutsideLock) {
-      pool = pool.filter((item) => {
-        const indexed = getIndexedItem(item);
-        if (matchesProductLock(indexed, effectivePrepared)) return false;
-        const matchedNonProd = matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords);
-        return matchedNonProd.length === effectivePrepared.nonProductWords.length;
-      });
-    }
+    if (policyHits.length) pool = policyHits;
+    else if (locked.length) pool = locked;
   }
 
   if (effectivePrepared.intents.includes("scam")) {
@@ -1530,7 +1615,9 @@ export function searchItems(items, query) {
   const scored = pool.map((item, order) => ({
     item,
     order,
-    score: scorePrepared(item, effectivePrepared),
+    score:
+      scorePrepared(item, effectivePrepared) +
+      (effectivePrepared.productCodes.length ? legacyAttributeScore(getIndexedItem(item), effectivePrepared) : 0),
   }));
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
   if (!scored.length) return [];
@@ -1565,17 +1652,8 @@ export function searchSpecs(specs, query) {
   }
 
   const prepared = prepareQuery(query);
-  const dynamicCodes = new Set(prepared.productCodes);
-  for (const spec of specs) {
-    const indexed = getIndexedSpec(spec);
-    if (prepared.contentWords.some((w) => w.length >= 3 && indexed.codeTokens.includes(w))) {
-      dynamicCodes.add(indexed.group);
-    }
-  }
-  const effectivePrepared =
-    dynamicCodes.size === prepared.productCodes.length
-      ? prepared
-      : { ...prepared, productCodes: [...dynamicCodes] };
+  const { prepared: effectivePrepared, unknownCode } = resolveProductLock(specs.map(getIndexedSpec), prepared);
+  if (unknownCode) return [];
 
   const attrWords = effectivePrepared.nonProductWords;
   const typedExplicitCode = effectivePrepared.contentWords.some((w) => isProductCode(w));

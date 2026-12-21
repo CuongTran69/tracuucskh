@@ -385,7 +385,7 @@ function computeVisibleItems() {
     }
     return true;
   });
-  return searchItems(scoped, state.query);
+  return searchItems(scoped, state.query, state.items);
 }
 
 function renderSpecCard(entry, index, searching) {
