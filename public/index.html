@@ -7,7 +7,10 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="description" content="Kho Tra Cứu CSKH Nhanh — tìm câu trả lời mẫu khi đang nghe máy hoặc chat." />
+    <meta
+      name="description"
+      content="Kho Tra Cứu CSKH Nhanh — tra thông số sản phẩm gạch đầu dòng và câu trả lời mẫu khi đang nghe máy hoặc chat."
+    />
     <title>Kho Tra Cứu CSKH</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -29,7 +32,7 @@
                 <span class="label-full">Kho Tra Cứu CSKH</span>
                 <span class="label-short">Kho CSKH</span>
               </h1>
-              <p class="brand-sub">Tìm câu trả lời mẫu khi đang nghe máy hoặc chat</p>
+              <p class="brand-sub">Tra thông số nhanh theo mã &amp; kịch bản CSKH khi nghe máy</p>
             </div>
           </div>
           <div class="topbar-actions">
@@ -52,7 +55,45 @@
 
       <div class="search-dock">
         <div class="search-wrap">
-          <label class="sr-only" for="searchInput">Tìm câu hỏi hoặc câu trả lời</label>
+          <div class="mode-bar" role="tablist" aria-label="Chế độ tra cứu" id="modeTablist">
+            <button
+              type="button"
+              role="tab"
+              id="tab-specs"
+              class="mode-tab"
+              aria-selected="true"
+              tabindex="0"
+              data-mode="specs"
+            >
+              <span>Thông số SP</span>
+              <span class="tab-count" id="countSpecs">0</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-scripts"
+              class="mode-tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-mode="scripts"
+            >
+              <span>Kịch bản CSKH</span>
+              <span class="tab-count" id="countScripts">0</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-all"
+              class="mode-tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-mode="all"
+            >
+              <span>Tất cả</span>
+            </button>
+          </div>
+
+          <label class="sr-only" for="searchInput">Tìm mã sản phẩm, thông số hoặc kịch bản CSKH</label>
           <div class="search-box" id="searchBox">
             <span class="search-icon" aria-hidden="true">⌕</span>
             <input
@@ -64,19 +105,14 @@
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
-              placeholder="Tìm: tq85 bình nào, khách chê đắt quá, ck vib…"
+              placeholder="Tra mã SP hoặc thông số: tq93, tthl, pin 18650, kích thước…"
             />
             <kbd class="search-hint" aria-hidden="true">/</kbd>
             <button type="button" id="clearSearchBtn" class="clear-btn" hidden aria-label="Xóa tìm kiếm">×</button>
           </div>
-          <div class="hot-searches" id="hotSearches" aria-label="Tìm nhanh">
-            <button type="button" class="hot-chip" data-query="TQ87 giá">TQ87 giá</button>
-            <button type="button" class="hot-chip" data-query="TQ85 bình nào">TQ85 bình nào</button>
-            <button type="button" class="hot-chip" data-query="Chuyển khoản">Chuyển khoản</button>
-            <button type="button" class="hot-chip" data-query="Chê đắt">Chê đắt</button>
-            <button type="button" class="hot-chip" data-query="Gửi Zalo">Gửi Zalo</button>
-            <button type="button" class="hot-chip" data-query="Hủy đơn">Hủy đơn</button>
-          </div>
+
+          <div class="hot-searches" id="hotSearches" aria-label="Tìm nhanh"></div>
+
           <div class="search-meta">
             <span id="resultCount">Đang tải…</span>
             <span id="updatedAt" class="muted"></span>
@@ -87,13 +123,13 @@
       <section class="filters" id="filtersSection" aria-label="Bộ lọc tùy chọn">
         <div class="filter-controls">
           <div class="filter-field">
-            <label class="filter-label" for="productSelect">Sản phẩm</label>
+            <label class="filter-label" for="productSelect" id="productFilterLabel">Sản phẩm</label>
             <div class="select-wrap">
               <select id="productSelect" class="filter-select" name="product"></select>
             </div>
           </div>
           <div class="filter-field">
-            <label class="filter-label" for="categorySelect">Tình huống</label>
+            <label class="filter-label" for="categorySelect" id="categoryFilterLabel">Mục thông tin</label>
             <div class="select-wrap">
               <select id="categorySelect" class="filter-select" name="category"></select>
             </div>
@@ -104,7 +140,7 @@
         </div>
       </section>
 
-      <main id="results" class="results" aria-live="polite"></main>
+      <main id="results" class="results" role="tabpanel" aria-labelledby="tab-specs" aria-live="polite"></main>
     </div>
 
     <div id="toast" class="toast" hidden role="status"></div>

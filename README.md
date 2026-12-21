@@ -65,11 +65,12 @@ Thêm `refresh=1` để bỏ cache và tải lại Sheet ngay.
 
 ## Tìm kiếm nhanh khi đang nghe máy
 
-- Gõ mã sản phẩm như `tq85 bình nào` hoặc `tq87 sang` để kết quả đúng sản phẩm lên đầu.
-- Có thể gõ câu tự nhiên, viết tắt và lời nói trên hotline: `đuôi đèn`, `tq87 bao nhiêu`, `ship hà nội mấy ngày`, `khách sợ lừa`, `ck vib`, `hủy đơn`.
-- Tìm kiếm chuẩn hóa `wi-fi`/`wi fi` thành `wifi`, hiểu cụm như `sợ lừa` khác `có số`, và vẫn trả kết quả khi câu có từ đệm như `đi`, `kêu`, `nhé`.
+- Có 3 chế độ tra cứu: **Thông số SP** (tóm tắt gạch đầu dòng 9 mục theo từng mã, lọc bỏ câu văn rườm rà để sale đọc nhanh khi nghe máy), **Kịch bản CSKH** (câu trả lời mẫu để copy gửi khách), và **Tất cả**.
+- Hỗ trợ mọi mã sản phẩm trên Sheet (`TQ90–TQ96`, `TTHL_89K`, `TQ87`, `TQ13`, `TQ81`, `TQ85`, `TQ56`, cũng như mã mới tự động thêm sau này).
+- Có thể gõ câu tự nhiên, mã model, viết tắt và lỗi gõ nhẹ: `tq93 pin`, `k6607`, `tthl`, `j&t`, `sac type c`, `van nguoc`, `dau nong`, `day reset wifi`, `khach sợ lừa`, `ck vib`, `hủy đơn`.
+- Khi tra thuộc tính trong **Thông số SP** (như `tq93 j&t`, `tq87 nhua gi`, `12v 24v`), các mục khớp sẽ tự nổi bật và đẩy lên đầu thẻ; các mục **Loại trừ** được tách riêng để tránh tư vấn nhầm.
 - Chip tìm nhanh nằm ngay dưới ô tìm kiếm. Kết quả số 1 được gắn nhãn **#1 Khớp nhất**.
-- Trên điện thoại, ô tìm kiếm dính trên cùng, bộ lọc tình huống thu gọn, và nút copy câu trả lời rộng để bấm một tay khi đang nghe máy.
+- Trên điện thoại, ô tìm kiếm dính trên cùng, bộ lọc thu gọn, và nút copy rộng để bấm một tay khi đang nghe máy.
 
 ## Phím tắt
 

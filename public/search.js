@@ -9,12 +9,25 @@ export function normalizeVi(value) {
 export function normalizeSearchText(value) {
   const raw = String(value ?? "").trim();
   if (/^\.{1,3}$/.test(raw)) return "cham";
-  return normalizeVi(raw)
+  let norm = normalizeVi(raw)
     .replace(/\bwi[\s-]*fi\b/g, "wifi")
     .replace(/wi[\s-]*fi/g, "wifi")
-    .replace(/\btq[\s-]*(\d{2,4})\b/g, "tq$1")
-    .replace(/(\d+)\s*ml\b/g, "$1ml")
-    .replace(/\be\s*27\b/g, "e27")
+    .replace(/\btq[\s_-]*(\d{2,4})\b/g, "tq$1")
+    .replace(/\btthl[\s_-]*89k\b/g, "tthl89k")
+    .replace(/\btype[\s-]*c\b/g, "typec")
+    .replace(/\busb[\s-]*c\b/g, "usbc typec")
+    .replace(/\b2[\s-]*(?:in|trong)[\s-]*1\b/g, "2in1")
+    .replace(/\be[\s-]*27\b/g, "e27")
+    .replace(/\bj\s*&\s*t\b/g, "jt")
+    .replace(/\b18\s*\+/g, "18 tuoi")
+    .replace(/(\d+)\s*[–-]\s*(\d+)\s*v\b/g, "$1v $2v")
+    .replace(/(\d+)\s*ml\b/g, "$1ml");
+
+  // Collapse dimension separators (e.g. "4 × 4 × 15" -> "4x4x15")
+  norm = norm.replace(/(\d)\s*[×x]\s*(\d)/g, "$1x$2");
+  norm = norm.replace(/(\d)\s*[×x]\s*(\d)/g, "$1x$2");
+
+  return norm
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -59,10 +72,11 @@ const PURE_STOPWORDS = new Set([
   "voi",
   "bi",
   "cai",
+  "nhu",
 ]);
 
 // Words that are fillers in some sentences ("dat qua", "anh oi", "nha ban")
-// but essential content in others ("xin qua", "xem anh", "nguoi nha", "dia chi", "ha noi").
+// but essential content in others ("xin qua", "xem anh", "nguoi nha", "dia chi", "ha noi", "hen gio co").
 const AMBIGUOUS_STOPWORDS = new Set([
   "anh",
   "chi",
@@ -121,6 +135,15 @@ const KEEP_WITH_NEIGHBOR = [
   ["ko", "nghe"],
   ["khong", "nghe"],
   ["chua", "nghe"],
+  ["thuoc", "la"],
+  ["hen", "gio"],
+  ["gio", "co"],
+  ["co", "kem"],
+  ["co", "pin"],
+  ["co", "mau"],
+  ["co", "xoay"],
+  ["co", "chong"],
+  ["nhu", "the"],
 ];
 
 const PRESERVED_PHRASES = [
@@ -138,6 +161,19 @@ const PRESERVED_PHRASES = [
   "khong bat may",
   "khong nghe may",
   "ko nghe may",
+  "khong pin",
+  "ko pin",
+  "khong sac",
+  "ko sac",
+  "khong van nguoc",
+  "ko van nguoc",
+  "khong kem",
+  "ko kem",
+  "khong dau nong",
+  "khong chong nuoc",
+  "thuoc la soi",
+  "nhua gi",
+  "dui gi",
 ];
 
 const ADDRESS_DC_CONTEXT = new Set([
@@ -161,10 +197,26 @@ const SYNONYM_GROUPS = [
   ["bom", "hoan don", "huy don", "khong nhan", "tu choi nhan", "bom hang"],
   ["mac", "dat", "gia cao", "che mac", "che dat"],
   ["den long", "den lg", "phuc loc tho", "tq87"],
-  ["tau", "bat ma", "ma dao", "tq13", "tau dong"],
+  ["tau dong", "bat ma", "ma dao", "tq13"],
   ["kich song", "kic song", "kic", "kich sog", "mieng dan", "tq81"],
   ["luoi", "cam hoa", "tq85", "luoi cam hoa"],
-  ["xit", "nhua", "phuc hoi nhua", "200ml", "tq56", "xit phuc hoi nhua"],
+  ["xit", "phuc hoi nhua", "200ml", "tq56", "xit phuc hoi nhua"],
+  ["sua kinh", "bo sua kinh", "kinh mat", "kinh can", "kinh lao", "gong kinh", "dem mui", "ve kinh", "tq90"],
+  ["tua vit", "tuoc no vit", "oc vit", "vit kinh", "tron ren"],
+  ["sui cao", "sui kao", "ha cao", "ha kao", "banh bot loc", "banh xep", "khuon banh", "ep vo", "gap mep", "2in1", "tq91"],
+  ["hen gio", "dem nguoc", "timer", "60p", "60 phut", "canh quat", "dong ho co", "tq92"],
+  ["nam cham", "hit tu lanh"],
+  ["den pin", "k6607", "k667", "laser", "laze", "zoom", "zom", "p50", "18650", "800mah", "tq93"],
+  ["typec", "type c", "usbc", "usb c", "sac typec", "day sac"],
+  ["reset", "ri set", "re set", "router", "roter", "rauter", "modem", "cuc mang", "bo phat", "treo mang", "do mang", "do wifi", "khoi dong lai", "24h", "24 gio", "72h", "tq94"],
+  ["vong nhay", "nhay chan", "co chan", "bong nhay", "phat sang", "tq95"],
+  ["xe tai", "den xe", "den led xe", "70 bong", "3 hang", "vien xe", "hong xe", "gam xe", "tq96"],
+  ["tthl", "tthl89k", "tau ho lo", "ho lo", "loc nuoc", "thuoc la soi"],
+  ["van ren", "thao roi"],
+  ["tui da", "tau mini", "dau thay lao"],
+  ["quan cong", "zippo", "bat lua"],
+  ["jt", "buu cuc", "don vi van chuyen", "dvvc", "pin lithium"],
+  ["chong nuoc", "ngam nuoc"],
   ["duoi", "dui", "dui den", "duoi den"],
   ["bn", "bao nhieu"],
   ["sai", "nham"],
@@ -180,7 +232,10 @@ const SYNONYM_GROUPS = [
   ["zalo", "zl"],
   ["so luong", "sl"],
   ["bao hanh", "bh", "doi tra"],
-  ["kich thuoc", "size", "sz"],
+  ["kich thuoc", "size", "sz", "kt"],
+  ["chat lieu", "pvc", "abs", "silicon", "sillicon", "dong thau", "sat ma", "thep khong gi"],
+  ["cach dung", "cach su dung", "huong dan", "hdsd", "ve sinh", "bao quan"],
+  ["cong nang", "tac dung"],
   ["ib", "inbox", "cham", "nhan cham", "quan tam", "qt"],
   ["cuoi thang", "chua co luong", "het tien", "chua co tien", "doi luong"],
   ["hoa don", "vat", "xuat hoa don"],
@@ -189,23 +244,64 @@ const SYNONYM_GROUPS = [
 
 const KNOWN_PRODUCT_ALIASES = [
   { code: "tq87", phrases: ["den lg", "den long", "phuc loc tho"] },
-  { code: "tq13", phrases: ["tau dong", "bat ma", "ma dao", "zippo"] },
+  { code: "tq13", phrases: ["tau dong", "bat ma", "ma dao"] },
   { code: "tq81", phrases: ["kich song", "kic song", "kich sog", "mieng dan"] },
-  { code: "tq85", phrases: ["luoi", "cam hoa"] },
+  { code: "tq85", phrases: ["luoi cam hoa", "cam hoa", "luoi"] },
   { code: "tq56", phrases: ["xit phuc hoi", "phuc hoi nhua", "200ml", "chai xit", "1 chai", "2 chai", "4 chai"] },
+  { code: "tq90", phrases: ["sua kinh", "bo sua kinh", "kinh mat", "dem mui", "tua vit mini"] },
+  { code: "tq91", phrases: ["sui cao", "sui kao", "ha cao", "ha kao", "banh bot loc", "khuon ep"] },
+  { code: "tq92", phrases: ["hen gio co", "dong ho hen gio", "dong ho co", "60p", "canh quat do"] },
+  { code: "tq93", phrases: ["den pin", "k6607", "laser zoom", "laze", "p50", "18650"] },
+  { code: "tq94", phrases: ["reset router", "reset wifi", "day reset", "router wifi", "treo mang", "24h"] },
+  { code: "tq95", phrases: ["vong nhay", "co chan", "bong nhay", "nhay chan", "phat sang"] },
+  { code: "tq96", phrases: ["xe tai", "70 bong", "vien xe tai", "den xe tai", "3 hang"] },
+  { code: "tthl89k", phrases: ["tthl", "tthl89k", "ho lo", "tau ho lo", "loc nuoc", "zippo quan cong"] },
 ];
 
-const GENERIC_TOKENS = new Set(["hang", "ngay", "gia", "ship", "giao", "don", "den", "binh", "song", "gui", "nhan"]);
+const GENERIC_TOKENS = new Set([
+  "hang",
+  "ngay",
+  "gia",
+  "ship",
+  "giao",
+  "don",
+  "den",
+  "binh",
+  "song",
+  "gui",
+  "nhan",
+  "mau",
+  "dung",
+  "bo",
+  "cai",
+  "loai",
+  "san",
+  "pham",
+]);
 
 const TYPO_ALIASES = new Map([
   ["sog", "song"],
   ["song", "sog"],
   ["khoang", "khoan"],
   ["khoan", "khoang"],
+  ["laze", "laser"],
+  ["laser", "laze"],
+  ["zom", "zoom"],
+  ["zoom", "zom"],
+  ["roter", "router"],
+  ["rauter", "router"],
+  ["router", "roter"],
+  ["sillicon", "silicon"],
+  ["silicon", "sillicon"],
+  ["k667", "k6607"],
+  ["k6607", "k667"],
+  ["kao", "cao"],
+  ["cao", "kao"],
 ]);
 
-const PRODUCT_CODE_RE = /^tq\d{2,4}$/;
+const PRODUCT_CODE_RE = /^(?:tq\d{2,4}|tthl(?:89k)?|[a-z]{2,5}\d{2,4})$/;
 const itemIndexCache = new WeakMap();
+const specIndexCache = new WeakMap();
 const preparedQueryCache = new Map();
 
 export function itemHaystack(item) {
@@ -215,12 +311,40 @@ export function itemHaystack(item) {
 }
 
 export function productGroup(product) {
-  const value = normalizeSearchText(product);
-  const codeMatch = value.match(/\btq\d{2,4}\b/);
-  if (codeMatch) return codeMatch[0];
+  const raw = String(product ?? "").trim();
+  const value = normalizeSearchText(raw);
+  const tqMatch = value.match(/\btq\d{2,4}\b/);
+  if (tqMatch) return tqMatch[0];
+  if (value.includes("tthl89k") || value.includes("tthl")) return "tthl89k";
+  const prefixMatch = raw.match(/^([A-Za-z0-9_]+)\s*[-–—:]/);
+  if (prefixMatch) {
+    const code = normalizeSearchText(prefixMatch[1]).replace(/\s+/g, "");
+    if (code && !["quy", "kich", "chung"].includes(code)) return code;
+  }
   if (value.includes("telesale")) return "telesale";
-  if (value.includes("chung")) return "chung";
+  if (value.includes("chung") || value.startsWith("quy dinh")) return "chung";
   return "other";
+}
+
+function extractProductCodeTokens(product) {
+  const raw = String(product ?? "").trim();
+  const group = productGroup(raw);
+  const tokens = new Set();
+  if (group && !["chung", "telesale", "other"].includes(group)) {
+    tokens.add(group);
+    if (group === "tthl89k") tokens.add("tthl");
+  }
+  const prefixMatch = raw.match(/^([A-Za-z0-9_]+)\s*[-–—:]/);
+  if (prefixMatch) {
+    const rawCode = prefixMatch[1].toLowerCase();
+    const normCode = normalizeSearchText(rawCode).replace(/\s+/g, "");
+    if (normCode) tokens.add(normCode);
+    const splitParts = rawCode.split("_").map((p) => normalizeSearchText(p)).filter(Boolean);
+    if (splitParts[0] && splitParts[0].length >= 3) tokens.add(splitParts[0]);
+  }
+  const modelMatches = normalizeSearchText(raw).match(/\b[a-z]{1,4}\d{2,5}[a-z0-9]*\b/g) || [];
+  for (const m of modelMatches) tokens.add(m);
+  return [...tokens];
 }
 
 function tokenizeNormalized(norm) {
@@ -249,15 +373,27 @@ function getIndexedField(text) {
   };
 }
 
+function splitExclusionText(text) {
+  const raw = String(text ?? "");
+  const match = raw.match(/Loại trừ(?:\s*:|\s+)(?!là\b)([^.\n]+(?:\.[^.\n]*)?)/i);
+  if (!match) return { main: raw, exclusion: "" };
+  return {
+    main: raw.replace(match[0], "").trim(),
+    exclusion: match[1].trim(),
+  };
+}
+
 function getIndexedItem(item) {
   if (!item || typeof item !== "object") {
     return {
       group: productGroup(item?.product),
+      codeTokens: extractProductCodeTokens(item?.product),
       product: getIndexedField(item?.product),
       category: getIndexedField(item?.category),
       question: getIndexedField(item?.question),
       notes: getIndexedField(item?.notes),
       answer: getIndexedField(item?.answer),
+      exclusion: getIndexedField(""),
     };
   }
   const cached = itemIndexCache.get(item);
@@ -272,20 +408,28 @@ function getIndexedItem(item) {
     return cached.indexed;
   }
 
+  const splitNotes = splitExclusionText(item.notes);
+  const splitAns = splitExclusionText(item.answer);
   const product = getIndexedField(item.product);
   const category = getIndexedField(item.category);
   const question = getIndexedField(item.question);
-  const notes = getIndexedField(item.notes);
-  const answer = getIndexedField(item.answer);
+  const notes = getIndexedField(splitNotes.main);
+  const answer = getIndexedField(splitAns.main);
+  const exclusion = getIndexedField(`${splitNotes.exclusion} ${splitAns.exclusion}`.trim());
+  const codeTokens = extractProductCodeTokens(item.product);
+
   const indexed = {
     group: productGroup(item.product),
+    codeTokens,
     product,
     category,
     question,
     notes,
     answer,
+    exclusion,
     primaryFields: [product, category, question, notes],
     allFields: [product, category, question, notes, answer],
+    allFieldsWithExclusion: [product, category, question, notes, answer, exclusion],
     primaryText: `${question.norm} ${notes.norm} ${category.norm}`,
     fullText: `${question.norm} ${notes.norm} ${category.norm} ${answer.norm}`,
   };
@@ -297,6 +441,34 @@ function getIndexedItem(item) {
     rawAnswer: item.answer,
     indexed,
   });
+  return indexed;
+}
+
+function getIndexedSpec(spec) {
+  const cached = specIndexCache.get(spec);
+  if (cached && cached.rowCount === spec.rows.length && cached.product === spec.product) {
+    return cached.indexed;
+  }
+  const codeTokens = extractProductCodeTokens(spec.product);
+  const nameField = getIndexedField(spec.name);
+  const productField = getIndexedField(spec.product);
+  const exclusionField = getIndexedField(spec.exclusions.join(", "));
+  const rowEntries = spec.rows.map((row) => ({
+    key: row.key,
+    labelField: getIndexedField(row.label),
+    bodyField: getIndexedField(row.lines.join(" ")),
+  }));
+  const allPositiveFields = [productField, nameField, ...rowEntries.map((r) => r.bodyField)];
+  const indexed = {
+    group: productGroup(spec.product),
+    codeTokens,
+    productField,
+    nameField,
+    exclusionField,
+    rowEntries,
+    allPositiveFields,
+  };
+  specIndexCache.set(spec, { rowCount: spec.rows.length, product: spec.product, indexed });
   return indexed;
 }
 
@@ -330,7 +502,7 @@ function editDistanceAtMost1(a, b) {
 
 function isAdjacentTransposition(a, b) {
   if (a.length !== b.length || a.length < 4) return false;
-  let diffs = [];
+  const diffs = [];
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] !== b[i]) diffs.push(i);
     if (diffs.length > 2) return false;
@@ -342,7 +514,10 @@ function wordMatchesToken(token, word) {
   if (!token || !word) return false;
   if (token === word) return true;
   if (TYPO_ALIASES.get(word) === token || TYPO_ALIASES.get(token) === word) return true;
-  if (isProductCode(word) || isProductCode(token)) return token === word;
+  if (isProductCode(word) || isProductCode(token)) {
+    if ((word === "tthl" && token === "tthl89k") || (word === "tthl89k" && token === "tthl")) return true;
+    return token === word;
+  }
   if (word.length >= 4 && token.startsWith(word) && !STOPWORDS.has(token)) return true;
 
   const minLen = Math.min(word.length, token.length);
@@ -368,6 +543,10 @@ function wordMatchesToken(token, word) {
 
 function hasAny(text, patterns) {
   return patterns.some((pattern) => text.includes(pattern));
+}
+
+function shopAddressLike(text) {
+  return hasAny(text, [" dia chi shop ", " mua truc tiep ", " cua hang ", " kho o dau "]);
 }
 
 function detectIntents(normQuery) {
@@ -519,22 +698,27 @@ function detectIntents(normQuery) {
   if (askSpouse) intents.push("spouse");
 
   const defect =
-    !askSpouse &&
-    !familyPickup &&
-    hasAny(text, [
-      " hang bi vo ",
-      " bi vo ",
-      " hang vo ",
-      " hong ",
-      " bao loi ",
-      " hang loi ",
-      " bi loi ",
-      " khac quang cao ",
-    ]) ||
+    (!askSpouse &&
+      !familyPickup &&
+      hasAny(text, [
+        " hang bi vo ",
+        " bi vo ",
+        " hang vo ",
+        " hong ",
+        " bao loi ",
+        " hang loi ",
+        " bi loi ",
+        " khac quang cao ",
+      ])) ||
     (!askSpouse && !familyPickup && text.includes(" vo ") && hasAny(text, [" hang ", " be ", " nut ", " meo ", " giao "]));
   if (defect) intents.push("defect");
 
-  if (hasAny(text, [" wifi ", " full ", " song yeu ", " mat song "])) intents.push("signal");
+  if (hasAny(text, [" wifi ", " full ", " song yeu ", " mat song "]) && !hasAny(text, [" reset ", " router ", " modem ", " 24h ", " treo mang ", " do wifi ", " cuc mang ", " tq94 "])) {
+    intents.push("signal");
+  }
+  if (hasAny(text, [" reset ", " router ", " modem ", " 24h ", " treo mang ", " do mang ", " do wifi ", " khoi dong lai ", " dau dc "])) {
+    intents.push("router_reset");
+  }
 
   if (hasAny(text, [" chuyen khoan ", " chuyen khoang ", " stk ", " ck ", " so tai khoan ", " tai khoan ", " ngan hang ", " bank "])) {
     intents.push("transfer");
@@ -600,11 +784,40 @@ function detectIntents(normQuery) {
   }
   if (text.includes(" chua noi ") && text.includes(" so luong ")) intents.push("ask_quantity");
 
-  return intents;
-}
+  if (hasAny(text, [" khong pin ", " ko pin ", " khong can pin ", " ko can pin "])) {
+    intents.push("no_battery");
+  }
+  if (hasAny(text, [" chong nuoc ", " ngam nuoc "])) {
+    intents.push("waterproof");
+  }
 
-function shopAddressLike(text) {
-  return hasAny(text, [" dia chi shop ", " mua truc tiep ", " cua hang ", " kho o dau "]);
+  // Product spec-slot intents
+  if (hasAny(text, [" chat lieu ", " nhua ", " nhua gi ", " lam bang ", " dong thau ", " silicon ", " abs ", " sat ma ", " thong tin "])) {
+    intents.push("spec_info");
+  }
+  if (hasAny(text, [" kich thuoc ", " size ", " sz ", " kt ", " dai ", " rong ", " cao ", " duong kinh ", " cm "])) {
+    intents.push("spec_size");
+  }
+  if (hasAny(text, [" mau ", " mau sac ", " mau ma ", " kieu dang "])) {
+    intents.push("spec_style");
+  }
+  if (hasAny(text, [" che do ", " tinh nang ", " tu xoay ", " chinh sang ", " zoom ", " chong nuoc ", " pin ", " sac "])) {
+    intents.push("spec_features");
+  }
+  if (hasAny(text, [" cong nang ", " tac dung ", " dung cho ", " dung duoc ", " phu hop "])) {
+    intents.push("spec_usage");
+  }
+  if (hasAny(text, [" cach dung ", " cach su dung ", " huong dan ", " hdsd ", " su dung ", " ve sinh ", " bao quan ", " van nguoc ", " dau nong ", " dau dien ", " cach dan "])) {
+    intents.push("spec_howto");
+  }
+  if (hasAny(text, [" bo gom ", " gom gi ", " phu kien ", " qua tang ", " co kem ", " kem theo ", " khong kem ", " tui da ", " cu sac ", " oc vit "])) {
+    intents.push("spec_package");
+  }
+  if (hasAny(text, [" luu y ", " diem cam ", " cam ket ", " canh bao ", " upsale ", " jt ", " van chuyen ", " 18 tuoi "])) {
+    intents.push("spec_warnings");
+  }
+
+  return intents;
 }
 
 function keepStopword(word, rawWords, index, phrase) {
@@ -638,12 +851,20 @@ function applyShorthandNormalization(words) {
       expanded.push("so", "luong");
       continue;
     }
-    if (word === "sz") {
-      expanded.push("size");
+    if (word === "sz" || word === "kt") {
+      expanded.push(word === "sz" ? "size" : "kich", ...(word === "kt" ? ["thuoc"] : []));
+      continue;
+    }
+    if (word === "hdsd") {
+      expanded.push("huong", "dan", "su", "dung");
       continue;
     }
     if (word === "hn") {
       expanded.push("ha", "noi");
+      continue;
+    }
+    if (word === "60p") {
+      expanded.push("60", "phut");
       continue;
     }
     if (word === "dc" && words.some((token) => ADDRESS_DC_CONTEXT.has(token))) {
@@ -685,12 +906,14 @@ export function prepareQuery(query) {
   if (intents.includes("photo")) {
     contentWords = contentWords.filter((word) => word !== "cho");
   }
-  if (intents.includes("ship_fee") || intents.includes("gift_discount") || intents.includes("one_item_ship")) {
-    // Allow "xin qua" / "giam gia" without matching random "cho" or filler
-  }
 
   const expansions = new Set(contentWords);
   const productCodes = new Set(contentWords.filter((word) => isProductCode(word)));
+  if (productCodes.has("tthl")) productCodes.add("tthl89k");
+  if (productCodes.has("tthl89k")) productCodes.add("tthl");
+  if (productCodes.has("k6607") || productCodes.has("k667")) productCodes.add("tq93");
+
+  const childContext = hasAny(` ${normalizedPhrase} `, [" be ", " tre ", " choi ", " nhay ", " hoc ", " tuoi "]);
 
   for (const group of SYNONYM_GROUPS) {
     const hit = group.some((term) =>
@@ -699,7 +922,7 @@ export function prepareQuery(query) {
     if (!hit) continue;
     if (group.includes("so dien thoai") && intents.includes("scam")) continue;
     if (group.includes("lua dao") && intents.includes("phone")) continue;
-    if (group.includes("hang loi") && (intents.includes("spouse") || intents.includes("family_pickup"))) continue;
+    if (group.includes("hang loi") && (intents.includes("spouse") || intents.includes("family_pickup") || childContext)) continue;
     for (const term of group) {
       expansions.add(term);
       if (isProductCode(term)) productCodes.add(term);
@@ -774,7 +997,11 @@ export function prepareQuery(query) {
   const nonProductWords = contentWords.filter(
     (word) =>
       !productCodes.has(word) &&
-      !KNOWN_PRODUCT_ALIASES.some((entry) => productCodes.has(entry.code) && entry.phrases.some((p) => p.split(" ").includes(word))),
+      !KNOWN_PRODUCT_ALIASES.some(
+        (entry) =>
+          productCodes.has(entry.code) &&
+          entry.phrases.some((p) => normalizedPhrase.includes(p) && p.split(" ").includes(word)),
+      ),
   );
 
   const highlightFuzzyWords = [...new Set([...rawWords, ...contentWords, ...productCodes])]
@@ -837,10 +1064,11 @@ function groupsForWord(word) {
 }
 
 function wordIsProductAlias(word, group) {
+  if (group === "tthl89k" && (word === "tthl" || word === "tthl89k")) return true;
   return SYNONYM_GROUPS.some((terms) => terms.includes(group) && terms.includes(word));
 }
 
-function conceptMatchesIndexedFields(word, fields, itemGroup, prepared) {
+function conceptMatchesIndexedFields(word, fields, itemGroup, prepared, codeTokens = []) {
   if (prepared.intents.includes("scam") && (word === "so" || word === "dt")) return false;
   if (prepared.intents.includes("phone") && (word === "co" || word === "so")) {
     return fields.some((field) => /so dien thoai|sdt|sao co so|co so/.test(field.norm));
@@ -852,6 +1080,7 @@ function conceptMatchesIndexedFields(word, fields, itemGroup, prepared) {
   ) {
     return true;
   }
+  if (codeTokens.includes(word)) return true;
   if (fields.some((field) => termMatchesFieldObj(word, field))) return true;
 
   const fieldText = fields.map((field) => field.norm).join(" ");
@@ -898,7 +1127,7 @@ function conceptMatchesIndexedFields(word, fields, itemGroup, prepared) {
 
 function matchedContentWords(indexed, prepared, primaryOnly = false, words = prepared.contentWords) {
   const fields = primaryOnly ? indexed.primaryFields : indexed.allFields;
-  return words.filter((word) => conceptMatchesIndexedFields(word, fields, indexed.group, prepared));
+  return words.filter((word) => conceptMatchesIndexedFields(word, fields, indexed.group, prepared, indexed.codeTokens));
 }
 
 function intentScore(indexed, prepared) {
@@ -990,7 +1219,7 @@ function intentScore(indexed, prepared) {
     boost(/viet tat|kho doc/.test(question), 440);
   }
   if (prepared.intents.includes("price")) {
-    boost(/\bgia\b|phi ship/.test(question), 180);
+    boost(/\bgia\b|phi ship|gia ban/.test(question), 180);
     boost(/kich thuoc|can nang|dui|binh nao/.test(question), -40);
   }
   if (prepared.intents.includes("weight")) {
@@ -1009,6 +1238,9 @@ function intentScore(indexed, prepared) {
     boost(/wifi|full song|kich duoc wi/.test(question), 420);
     boost(/wifi|full song|kich duoc wi/.test(primary), 120);
     boost(/cup may|ngat may/.test(question), -240);
+  }
+  if (prepared.intents.includes("router_reset")) {
+    boost(/reset|router|24h/.test(indexed.product.norm), 340);
   }
   if (prepared.intents.includes("old_order")) {
     boost(/don cu|chua thay giao/.test(question), 420);
@@ -1068,10 +1300,28 @@ function intentScore(indexed, prepared) {
     boost(/chua noi ro lay so luong/.test(question), 440);
   }
 
+  if (prepared.intents.includes("no_battery")) {
+    boost(/khong can pin|khong pin/.test(haystack), 420);
+    boost(/pin 18650|pin tich hop|hang pin/.test(haystack), -220);
+  }
+  if (prepared.intents.includes("waterproof")) {
+    boost(/chong nuoc|tranh ngam nuoc|tranh nuoc/.test(haystack), 380);
+  }
+
+  // Spec row question boost (helps "tq93 kich thuoc" rank row 2 over row 1)
+  if (prepared.intents.includes("spec_info")) boost(/thong tin|chat lieu/.test(question), 220);
+  if (prepared.intents.includes("spec_size")) boost(/kich thuoc/.test(question), 260);
+  if (prepared.intents.includes("spec_style")) boost(/mau sac|mau ma/.test(question), 220);
+  if (prepared.intents.includes("spec_features")) boost(/che do|tinh nang/.test(question), 220);
+  if (prepared.intents.includes("spec_usage")) boost(/cong nang|dung duoc/.test(question), 220);
+  if (prepared.intents.includes("spec_howto")) boost(/cach su dung|ve sinh|bao quan/.test(question), 240);
+  if (prepared.intents.includes("spec_package")) boost(/bo san pham|phu kien/.test(question), 240);
+  if (prepared.intents.includes("spec_warnings")) boost(/luu y|diem cam|upsale/.test(question), 240);
+
   return score;
 }
 
-function fieldScore(fieldObj, prepared, weights) {
+function fieldScore(fieldObj, prepared, weights, words = prepared.contentWords) {
   const value = fieldObj.norm;
   if (!value) return 0;
   let score = 0;
@@ -1081,7 +1331,7 @@ function fieldScore(fieldObj, prepared, weights) {
   }
 
   const tokens = fieldObj.tokens;
-  for (const word of prepared.contentWords) {
+  for (const word of words) {
     const exact = tokens.includes(word);
     const fuzzy = !exact && tokens.some((token) => wordMatchesToken(token, word));
     if (exact) score += weights.word;
@@ -1089,11 +1339,10 @@ function fieldScore(fieldObj, prepared, weights) {
   }
 
   for (const expansion of prepared.expansions) {
-    if (prepared.contentWords.includes(expansion)) continue;
+    if (words.includes(expansion)) continue;
     if (termMatchesFieldObj(expansion, fieldObj, false)) score += Math.round(weights.word * 0.55);
   }
 
-  const words = prepared.contentWords;
   for (let i = 0; i < words.length - 1; i += 1) {
     if (value.includes(`${words[i]} ${words[i + 1]}`)) score += weights.phrase * 0.35;
   }
@@ -1105,7 +1354,9 @@ function scorePrepared(item, prepared) {
 
   const indexed = getIndexedItem(item);
   let score = 0;
-  if (prepared.productCodes.includes(indexed.group)) score += 5000;
+  if (prepared.productCodes.some((code) => code === indexed.group || indexed.codeTokens.includes(code))) {
+    score += 5000;
+  }
 
   const matched = matchedContentWords(indexed, prepared);
   const matchedPrimary = matchedContentWords(indexed, prepared, true);
@@ -1135,6 +1386,10 @@ function distinctiveMatches(matched) {
   return matched.filter((word) => word.length >= 3 && !GENERIC_TOKENS.has(word));
 }
 
+function matchesProductLock(indexed, prepared) {
+  return prepared.productCodes.some((code) => code === indexed.group || indexed.codeTokens.includes(code));
+}
+
 function isRelevant(indexed, prepared) {
   if (!prepared.contentWords.length) return prepared.rawWords.length > 0;
   const matched = matchedContentWords(indexed, prepared);
@@ -1142,7 +1397,7 @@ function isRelevant(indexed, prepared) {
 
   if (matched.length === prepared.contentWords.length && prepared.contentWords.length) return true;
   if (
-    prepared.productCodes.includes(indexed.group) &&
+    matchesProductLock(indexed, prepared) &&
     (matched.length >= 1 ||
       prepared.contentWords.every((word) => isProductCode(word) || wordIsProductAlias(word, indexed.group)))
   ) {
@@ -1161,7 +1416,7 @@ function matchesPrepared(indexed, prepared) {
   if (!prepared.rawWords.length) return true;
   if (!prepared.contentWords.length) return isRelevant(indexed, prepared);
   return prepared.contentWords.every((word) =>
-    conceptMatchesIndexedFields(word, indexed.allFields, indexed.group, prepared),
+    conceptMatchesIndexedFields(word, indexed.allFields, indexed.group, prepared, indexed.codeTokens),
   );
 }
 
@@ -1169,27 +1424,57 @@ export function matchesQuery(item, query) {
   return matchesPrepared(getIndexedItem(item), prepareQuery(query));
 }
 
+function resolveDynamicProductCodes(items, prepared) {
+  if (prepared.productCodes.length) return prepared.productCodes;
+  const codes = new Set();
+  for (const item of items) {
+    const indexed = getIndexedItem(item);
+    if (!indexed.codeTokens.length) continue;
+    const hit = prepared.contentWords.some(
+      (word) => word.length >= 3 && indexed.codeTokens.includes(word),
+    );
+    if (hit) codes.add(indexed.group);
+  }
+  return [...codes];
+}
+
 export function searchItems(items, query) {
   if (!String(query ?? "").trim()) return items;
   const prepared = prepareQuery(query);
-  const phrasePrepared = prepared.phrase === String(query) ? prepared : prepareQuery(prepared.phrase);
+  const dynamicCodes = resolveDynamicProductCodes(items, prepared);
+  const effectivePrepared =
+    dynamicCodes.length === prepared.productCodes.length
+      ? prepared
+      : { ...prepared, productCodes: dynamicCodes };
+  const phrasePrepared =
+    effectivePrepared.phrase === String(query) ? effectivePrepared : prepareQuery(effectivePrepared.phrase);
 
   let pool = items.filter((item) => {
     const indexed = getIndexedItem(item);
-    return isRelevant(indexed, prepared) || matchesPrepared(indexed, phrasePrepared);
+    return isRelevant(indexed, effectivePrepared) || matchesPrepared(indexed, phrasePrepared);
   });
 
-  if (prepared.productCodes.length) {
-    const locked = pool.filter((item) => prepared.productCodes.includes(getIndexedItem(item).group));
-    const hasNonProductQuery = prepared.nonProductWords.length > 0;
+  // Fallback to exclusion mentions if nothing matched positively (e.g. "o cam 220v", "den doi dau")
+  if (!pool.length && effectivePrepared.contentWords.length) {
+    pool = items.filter((item) => {
+      const indexed = getIndexedItem(item);
+      return effectivePrepared.contentWords.every((word) =>
+        conceptMatchesIndexedFields(word, indexed.allFieldsWithExclusion, indexed.group, effectivePrepared, indexed.codeTokens),
+      );
+    });
+  }
+
+  if (effectivePrepared.productCodes.length) {
+    const locked = pool.filter((item) => matchesProductLock(getIndexedItem(item), effectivePrepared));
+    const hasNonProductQuery = effectivePrepared.nonProductWords.length > 0;
     const lockedAnswersPolicy =
       !hasNonProductQuery ||
       locked.some((item) => {
         const indexed = getIndexedItem(item);
-        const matchedCount = matchedContentWords(indexed, prepared, false, prepared.nonProductWords).length;
+        const matchedCount = matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords).length;
         return (
-          matchedCount === prepared.nonProductWords.length ||
-          (prepared.intents.length && intentScore(indexed, prepared) >= 120)
+          matchedCount === effectivePrepared.nonProductWords.length ||
+          (effectivePrepared.intents.length && intentScore(indexed, effectivePrepared) >= 120)
         );
       });
     const policyOutsideLock =
@@ -1197,9 +1482,9 @@ export function searchItems(items, query) {
       !lockedAnswersPolicy &&
       pool.some((item) => {
         const indexed = getIndexedItem(item);
-        if (prepared.productCodes.includes(indexed.group)) return false;
-        const matchedNonProd = matchedContentWords(indexed, prepared, false, prepared.nonProductWords);
-        return matchedNonProd.length === prepared.nonProductWords.length;
+        if (matchesProductLock(indexed, effectivePrepared)) return false;
+        const matchedNonProd = matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords);
+        return matchedNonProd.length === effectivePrepared.nonProductWords.length;
       });
 
     if (locked.length && !policyOutsideLock) {
@@ -1207,14 +1492,14 @@ export function searchItems(items, query) {
     } else if (policyOutsideLock) {
       pool = pool.filter((item) => {
         const indexed = getIndexedItem(item);
-        if (prepared.productCodes.includes(indexed.group)) return false;
-        const matchedNonProd = matchedContentWords(indexed, prepared, false, prepared.nonProductWords);
-        return matchedNonProd.length === prepared.nonProductWords.length;
+        if (matchesProductLock(indexed, effectivePrepared)) return false;
+        const matchedNonProd = matchedContentWords(indexed, effectivePrepared, false, effectivePrepared.nonProductWords);
+        return matchedNonProd.length === effectivePrepared.nonProductWords.length;
       });
     }
   }
 
-  if (prepared.intents.includes("scam")) {
+  if (effectivePrepared.intents.includes("scam")) {
     const scamCards = pool.filter((item) => {
       const indexed = getIndexedItem(item);
       return (
@@ -1225,12 +1510,14 @@ export function searchItems(items, query) {
     if (scamCards.length) pool = scamCards;
   }
 
-  const full = pool.filter((item) => matchesPrepared(getIndexedItem(item), prepared));
-  const intentHits = pool.filter((item) => prepared.intents.length && intentScore(getIndexedItem(item), prepared) >= 200);
+  const full = pool.filter((item) => matchesPrepared(getIndexedItem(item), effectivePrepared));
+  const intentHits = pool.filter(
+    (item) => effectivePrepared.intents.length && intentScore(getIndexedItem(item), effectivePrepared) >= 200,
+  );
   if (full.length) {
     const primaryFull = full.filter((item) => {
-      const matchedPrimary = matchedContentWords(getIndexedItem(item), prepared, true);
-      return matchedPrimary.length === prepared.contentWords.length;
+      const matchedPrimary = matchedContentWords(getIndexedItem(item), effectivePrepared, true);
+      return matchedPrimary.length === effectivePrepared.contentWords.length;
     });
     const preferred = primaryFull.length ? primaryFull : full;
     const merged = [...preferred];
@@ -1243,7 +1530,7 @@ export function searchItems(items, query) {
   const scored = pool.map((item, order) => ({
     item,
     order,
-    score: scorePrepared(item, prepared),
+    score: scorePrepared(item, effectivePrepared),
   }));
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
   if (!scored.length) return [];
@@ -1253,6 +1540,184 @@ export function searchItems(items, query) {
   return scored
     .filter((entry, index) => index === 0 || entry.score >= floor)
     .map((entry) => entry.item);
+}
+
+const SLOT_INTENT_MAP = {
+  info: "spec_info",
+  size: "spec_size",
+  style: "spec_style",
+  features: "spec_features",
+  usage: "spec_usage",
+  howto: "spec_howto",
+  package: "spec_package",
+  price: "price",
+  warnings: "spec_warnings",
+};
+
+export function searchSpecs(specs, query) {
+  if (!String(query ?? "").trim()) {
+    return specs.map((spec) => ({
+      spec,
+      matchedSlotKeys: [],
+      matchedInExclusion: false,
+      score: 0,
+    }));
+  }
+
+  const prepared = prepareQuery(query);
+  const dynamicCodes = new Set(prepared.productCodes);
+  for (const spec of specs) {
+    const indexed = getIndexedSpec(spec);
+    if (prepared.contentWords.some((w) => w.length >= 3 && indexed.codeTokens.includes(w))) {
+      dynamicCodes.add(indexed.group);
+    }
+  }
+  const effectivePrepared =
+    dynamicCodes.size === prepared.productCodes.length
+      ? prepared
+      : { ...prepared, productCodes: [...dynamicCodes] };
+
+  const attrWords = effectivePrepared.nonProductWords;
+  const typedExplicitCode = effectivePrepared.contentWords.some((w) => isProductCode(w));
+
+  const evaluated = specs.map((spec, order) => {
+    const indexed = getIndexedSpec(spec);
+    const codeHit = effectivePrepared.productCodes.some(
+      (code) => code === indexed.group || indexed.codeTokens.includes(code),
+    );
+    const nameMatched = effectivePrepared.contentWords.filter((w) =>
+      conceptMatchesIndexedFields(w, [indexed.productField, indexed.nameField], indexed.group, effectivePrepared, indexed.codeTokens),
+    );
+    const positiveMatched = effectivePrepared.contentWords.filter((w) =>
+      conceptMatchesIndexedFields(w, indexed.allPositiveFields, indexed.group, effectivePrepared, indexed.codeTokens),
+    );
+    const exclusionMatched = effectivePrepared.contentWords.filter((w) =>
+      conceptMatchesIndexedFields(w, [indexed.exclusionField], indexed.group, effectivePrepared),
+    );
+
+    const pureProductNameQuery =
+      !typedExplicitCode &&
+      attrWords.length > 0 &&
+      attrWords.every((w) => indexed.nameField.tokens.some((t) => wordMatchesToken(t, w)));
+    const checkSpecificSlots = attrWords.length > 0 && !pureProductNameQuery;
+
+    const matchedSlotScores = [];
+    let fullPhraseRowHits = 0;
+    for (const row of indexed.rowEntries) {
+      let rowScore = 0;
+      if (checkSpecificSlots) {
+        const rowHits = attrWords.filter((w) =>
+          conceptMatchesIndexedFields(w, [row.labelField, row.bodyField], indexed.group, effectivePrepared),
+        );
+        if (rowHits.length) {
+          rowScore += rowHits.length * 100 + fieldScore(row.bodyField, effectivePrepared, { phrase: 180, word: 25 }, attrWords);
+          if (attrWords.length >= 2 && row.bodyField.norm.includes(attrWords.join(" "))) {
+            rowScore += 320;
+            fullPhraseRowHits += 1;
+          }
+        }
+        const mappedIntent = SLOT_INTENT_MAP[row.key];
+        if (mappedIntent && effectivePrepared.intents.includes(mappedIntent)) {
+          rowScore += 140;
+        }
+      }
+      if (rowScore > 0) {
+        matchedSlotScores.push({ key: row.key, score: rowScore });
+      }
+    }
+    matchedSlotScores.sort((a, b) => b.score - a.score);
+
+    const allPositiveText = indexed.allPositiveFields.map((f) => f.norm).join(" ");
+    let score = 0;
+    if (codeHit) score += 5000;
+    if (effectivePrepared.phrase && indexed.nameField.norm.includes(effectivePrepared.phrase)) score += 1100;
+    if (effectivePrepared.contentPhrase && effectivePrepared.contentPhrase.includes(" ") && allPositiveText.includes(effectivePrepared.contentPhrase)) {
+      score += 750;
+    }
+    score += nameMatched.length * 260;
+    score += fieldScore(indexed.nameField, effectivePrepared, { phrase: 200, word: 50 });
+
+    const totalWords = Math.max(effectivePrepared.contentWords.length, 1);
+    const fullCoverage = positiveMatched.length === effectivePrepared.contentWords.length && effectivePrepared.contentWords.length > 0;
+    if (fullCoverage) {
+      score += 1400;
+    }
+    score += Math.round((positiveMatched.length / totalWords) * 300);
+    score += fullPhraseRowHits * 250;
+    for (const row of matchedSlotScores) {
+      score += Math.min(row.score, 320);
+    }
+
+    if (effectivePrepared.intents.includes("no_battery")) {
+      if (/khong can pin|khong pin/.test(allPositiveText)) score += 700;
+      else if (/pin 18650|pin tich hop|hang pin/.test(allPositiveText)) score -= 350;
+    }
+    if (effectivePrepared.intents.includes("waterproof") && /chong nuoc/.test(allPositiveText)) {
+      score += 550;
+    }
+
+    const matchedOnlyExclusion =
+      !codeHit &&
+      exclusionMatched.length === effectivePrepared.contentWords.length &&
+      exclusionMatched.length > positiveMatched.length;
+
+    const distinctivePositive = distinctiveMatches(positiveMatched);
+    const hasMeaningfulPositiveMatch =
+      !matchedOnlyExclusion &&
+      (codeHit ||
+        fullCoverage ||
+        (distinctivePositive.length >= 1 && positiveMatched.length / totalWords >= 0.5));
+
+    const isHit =
+      hasMeaningfulPositiveMatch ||
+      (exclusionMatched.length === effectivePrepared.contentWords.length && effectivePrepared.contentWords.length > 0);
+
+    return {
+      spec,
+      order,
+      codeHit,
+      fullCoverage,
+      positiveCount: positiveMatched.length,
+      matchedSlotKeys: matchedSlotScores.map((r) => r.key),
+      matchedInExclusion: matchedOnlyExclusion || (!hasMeaningfulPositiveMatch && exclusionMatched.length > 0),
+      hasMeaningfulPositiveMatch,
+      isHit,
+      score,
+    };
+  });
+
+  let candidates = evaluated.filter((entry) => entry.isHit);
+  if (!candidates.length) return [];
+
+  // Lock to matching product codes when explicitly queried
+  const codeLocked = candidates.filter((entry) => entry.codeHit);
+  if (effectivePrepared.productCodes.length && codeLocked.length) {
+    candidates = codeLocked;
+  }
+
+  // Prefer positive feature matches over pure "Loại trừ:" hits whenever positive matches exist
+  const positiveCandidates = candidates.filter((entry) => entry.hasMeaningfulPositiveMatch);
+  if (positiveCandidates.length) {
+    candidates = positiveCandidates;
+    // When full-coverage matches exist for multi-word non-code queries, don't pollute with partial 1-word matches
+    const fullHits = candidates.filter((entry) => entry.fullCoverage);
+    if (fullHits.length && effectivePrepared.contentWords.length >= 2) {
+      candidates = fullHits;
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score || a.order - b.order);
+  const top = candidates[0].score;
+  const floor = Math.max(80, top - 1100);
+
+  return candidates
+    .filter((entry, index) => index === 0 || entry.score >= floor)
+    .map(({ spec, matchedSlotKeys, matchedInExclusion, score }) => ({
+      spec,
+      matchedSlotKeys,
+      matchedInExclusion,
+      score,
+    }));
 }
 
 export function escapeHtml(value) {
@@ -1337,6 +1802,16 @@ export function highlightHtml(text, query) {
 
   if (prepared.highlightTerms.includes("wifi") || prepared.rawWords.includes("wifi")) {
     for (const match of source.matchAll(/wi[\s-]*fi/gi)) {
+      ranges.push([match.index, match.index + match[0].length]);
+    }
+  }
+  if (prepared.highlightTerms.includes("typec") || prepared.rawWords.includes("typec")) {
+    for (const match of source.matchAll(/(?:type[\s-]*c|usb[\s-]*c)/gi)) {
+      ranges.push([match.index, match.index + match[0].length]);
+    }
+  }
+  if (prepared.highlightTerms.includes("jt") || prepared.rawWords.includes("jt")) {
+    for (const match of source.matchAll(/j\s*&\s*t/gi)) {
       ranges.push([match.index, match.index + match[0].length]);
     }
   }
