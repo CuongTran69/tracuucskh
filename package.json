@@ -1,0 +1,16 @@
+{
+  "name": "kho-tra-cuu-cskh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kho Tra Cứu CSKH Nhanh — instant Vietnamese Q&A search for customer service",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test",
+    "pages:dev": "npx wrangler pages dev public"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

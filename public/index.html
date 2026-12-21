@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f6e6b" />
+    <meta name="description" content="Kho Tra Cứu CSKH Nhanh — tìm câu trả lời mẫu khi đang nghe máy hoặc chat." />
+    <title>Kho Tra Cứu CSKH</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="topbar-row">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">CS</div>
+            <div>
+              <h1>
+                <span class="label-full">Kho Tra Cứu CSKH</span>
+                <span class="label-short">Kho CSKH</span>
+              </h1>
+              <p class="brand-sub">Tìm câu trả lời mẫu khi đang nghe máy hoặc chat</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <span id="statusPill" class="status-pill is-loading">Đang tải dữ liệu…</span>
+            <button type="button" id="refreshBtn" class="btn btn-secondary">
+              <span class="label-full">Làm mới</span>
+              <span class="label-short">Mới</span>
+            </button>
+            <button type="button" id="changeSheetBtn" class="btn btn-ghost">
+              <span class="label-full">Đổi Sheet</span>
+              <span class="label-short">Đổi</span>
+            </button>
+            <a id="openSheetLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
+              <span class="label-full">Mở Sheet thêm/sửa</span>
+              <span class="label-short">Sheet</span>
+            </a>
+          </div>
+        </div>
+
+        <div id="shareBanner" class="banner" hidden>
+          <div class="banner-copy">
+            <strong>Cần mở quyền xem Google Sheet</strong>
+            <p id="shareBannerText"></p>
+          </div>
+          <button type="button" id="dismissBannerBtn" class="banner-close" aria-label="Đóng hướng dẫn">×</button>
+        </div>
+      </header>
+
+      <div class="search-dock">
+        <div class="search-wrap">
+          <label class="sr-only" for="searchInput">Tìm câu hỏi hoặc câu trả lời</label>
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input
+              id="searchInput"
+              type="search"
+              inputmode="search"
+              enterkeyhint="search"
+              autocomplete="off"
+              spellcheck="false"
+              autofocus
+              placeholder="Tìm: tq85 bình nào, khách chê đắt quá, ck vib…"
+            />
+            <kbd class="search-hint">/</kbd>
+            <button type="button" id="clearSearchBtn" class="clear-btn" hidden aria-label="Xóa tìm kiếm">×</button>
+          </div>
+          <div class="hot-searches" id="hotSearches" aria-label="Tìm nhanh">
+            <button type="button" class="hot-chip" data-query="TQ87 giá">TQ87 giá</button>
+            <button type="button" class="hot-chip" data-query="TQ85 bình nào">TQ85 bình nào</button>
+            <button type="button" class="hot-chip" data-query="Chuyển khoản">Chuyển khoản</button>
+            <button type="button" class="hot-chip" data-query="Chê đắt">Chê đắt</button>
+            <button type="button" class="hot-chip" data-query="Gửi Zalo">Gửi Zalo</button>
+            <button type="button" class="hot-chip" data-query="Hủy đơn">Hủy đơn</button>
+          </div>
+          <div class="search-meta">
+            <span id="resultCount">Đang tải…</span>
+            <span id="updatedAt" class="muted"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters">
+        <div class="filter-block">
+          <div class="filter-label">Sản phẩm</div>
+          <div id="productChips" class="chips" role="list"></div>
+        </div>
+        <div class="filter-block category-block">
+          <button type="button" id="categoryToggle" class="category-toggle" aria-expanded="false" aria-controls="categoryPanel">
+            Lọc tình huống ▾
+          </button>
+          <div class="filter-label category-label">Nhóm tình huống</div>
+          <div id="categoryPanel" class="category-panel">
+            <div id="categoryChips" class="chips" role="list"></div>
+          </div>
+        </div>
+      </div>
+
+      <main id="results" class="results" aria-live="polite"></main>
+    </div>
+
+    <div id="toast" class="toast" hidden role="status"></div>
+
+    <div id="sheetModal" class="modal" hidden>
+      <div class="modal-backdrop" data-close-modal></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sheetModalTitle">
+        <h2 id="sheetModalTitle">Đổi Google Sheet</h2>
+        <p class="modal-help">
+          Dán đường liên kết Google Sheet hoặc Sheet ID. Tab mặc định là <strong>Thông tin sản phẩm</strong> (gid <strong>629261745</strong>). Có thể nhập tên tab hoặc gid.
+        </p>
+        <label for="sheetUrlInput">Đường liên kết hoặc Sheet ID</label>
+        <input id="sheetUrlInput" type="text" placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=629261745" />
+        <label for="sheetTabInput">Tên tab hoặc gid</label>
+        <input id="sheetTabInput" type="text" placeholder="629261745 hoặc tên tab" />
+        <p id="sheetModalError" class="modal-error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" id="resetSheetBtn" class="btn btn-ghost">Dùng Sheet mặc định</button>
+          <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
+          <button type="button" id="saveSheetBtn" class="btn btn-primary">Lưu và tải lại</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
