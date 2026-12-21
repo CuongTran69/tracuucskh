@@ -252,12 +252,11 @@ function buildRowBullets(item, slotKey, exclusionsBucket) {
       if (!line) return false;
       const f = foldVi(line);
       // Drop pure conversational upsale pitch on row 9 when notes already carry concrete rules
-      if (slotKey === "warnings" && /^(?:tien don|bo kem vào don|uu dai mua kem)/.test(f) && noteLines.length > 0) {
+      if (slotKey === "warnings" && /^(?:tien don|bo kem vao don|uu dai mua kem)/.test(f) && noteLines.length > 0) {
         return false;
       }
       if (/^(?:gia|combo|ban theo combo|co gia|co \d+ combo):?$/.test(f)) return false;
       if (slotKey === "price" && /(?:shop (?:co|ban)|co \d+ combo|co gia):?$/.test(f)) return false;
-      if (/^(?:hien đang cho|cho đo mau that|dang cho đo mau that)/.test(f) && noteLines.length > 0) return false;
       return true;
     });
 
@@ -310,7 +309,7 @@ function buildLegacyProductRows(items, exclusionsBucket) {
       if (/20\s*cm.*10\s*cm|size 20x10|11[.,]5x12|8x8x2/.test(f)) {
         const sizeMatch = line.match(/(?:cao\s*\d+[^,.]*|\d+(?:[.,]\d+)?\s*[×x]\s*\d+(?:[.,]\d+)?(?:\s*[×x]\s*\d+(?:[.,]\d+)?)?\s*cm)/i);
         if (sizeMatch) addLine("size", sizeMatch[0]);
-        if (/dui xoáy e27|dui xoáy|e27|khong kem dui/.test(f)) {
+        if (/e27|khong kem dui/.test(f)) {
           addLine("package", "Lắp đui xoáy E27 thông dụng; chỉ bán bóng, không kèm đui dây");
         }
         if (/hop binh mieng loe/.test(f)) {
@@ -319,7 +318,7 @@ function buildLegacyProductRows(items, exclusionsBucket) {
         }
         continue;
       }
-      if (/dui xoáy e27|dui xoáy|e27|khong kem dui/.test(f)) {
+      if (/e27|khong kem dui/.test(f)) {
         addLine("package", "Lắp đui xoáy E27 thông dụng; chỉ bán bóng, không kèm đui dây");
         continue;
       }

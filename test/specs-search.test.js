@@ -161,3 +161,31 @@ test("dynamic SKU detection works for future products added to the Sheet", () =>
 
   assert.match(highlightHtml("Hỗ trợ sạc USB Type-C và J&T", "typec j&t"), /<mark>Type-C<\/mark>.*<mark>J&amp;T<\/mark>/);
 });
+
+function specLines(product, question, answer, notes = "", category = "Thông số & Cách dùng") {
+  const [spec] = buildProductSpecs([{ id: "t-1", product, category, question, answer, notes }]);
+  return { rows: spec.rows, text: spec.rows.flatMap((row) => row.lines).join(" | ") };
+}
+
+test("spec cleanup drops redundant lines without losing facts", () => {
+  const upsale = specLines("TQ99 - Máy bơm", "9. Lưu ý & Điểm cấm?", "Bỏ kèm vào đơn cho anh/chị luôn nhé.", "Không ngâm nước", "Lưu ý bán hàng");
+  assert.equal(upsale.text, "Không ngâm nước");
+
+  const size = "2. Kích thước sản phẩm?";
+  const measured = specLines("TQ99 - Máy bơm", size, "Dạ hiện đang chờ đo mẫu thật khi hàng về kho ạ.", "Chưa đo mẫu thật");
+  assert.equal(measured.rows[0].pending, true);
+
+  const pending = specLines("TQ99 - Máy bơm", size, "Dạ hiện đang chờ đo mẫu thật khi hàng về kho ạ.", "Không tự hứa số đo");
+  assert.equal(pending.rows[0].pending, true);
+
+  const mixed = specLines("TQ99 - Máy bơm", size, "Dạ hiện đang chờ đo mẫu thật, hộp ngoài 20x10 cm ạ.", "Chưa đo mẫu thật");
+  assert.match(mixed.text, /20x10 cm/);
+});
+
+test("legacy socket lines are only reported as E27 when the Sheet says E27", () => {
+  const question = "Đèn lắp đui nào?";
+  assert.match(specLines("TQ98 - Đèn bàn", question, "Đèn lắp đui xoáy E27.").text, /E27/);
+  const e14 = specLines("TQ98 - Đèn bàn", question, "Đèn lắp đui xoáy E14.").text;
+  assert.match(e14, /E14/);
+  assert.doesNotMatch(e14, /E27/);
+});
