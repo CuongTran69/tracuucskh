@@ -10,15 +10,32 @@ npm start
 
 Mở [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-## Deploy Cloudflare Pages
+## Deploy Cloudflare Workers & Pages
 
 Không cần server riêng.
 
-1. Đưa repo lên GitHub, rồi vào Cloudflare Pages → Create project → Connect Git.
+### Cách 1: Cloudflare Workers (Workers Builds — mặc định khi Import Git trên Workers & Pages)
+
+1. Đưa repo lên GitHub, vào Cloudflare Dashboard → **Workers & Pages** → **Create** → **Import a repository**.
+2. Cấu hình:
+   - **Project name:** `tracuucskh` (khớp `name` trong `wrangler.toml`)
+   - **Build command:** để trống
+   - **Deploy command:** `npx wrangler deploy`
+3. Deploy. Cloudflare dùng `wrangler.toml` để phục vụ static assets từ `public/` và chạy `worker.js` cho `/api/qa` và `/api/health`.
+
+Chạy thử Workers local:
+
+```bash
+npm run cf:dev
+```
+
+### Cách 2: Cloudflare Pages (classic Pages)
+
+1. Vào **Workers & Pages** → chọn mục **Pages** → **Connect to Git**.
 2. Cấu hình:
    - **Build command:** để trống (hoặc `exit 0`)
    - **Build output directory:** `public`
-3. Deploy. Cloudflare sẽ tự chạy Pages Function `functions/api/qa.js` tại `/api/qa`.
+3. Deploy. Cloudflare Pages sẽ chạy `functions/api/qa.js` tại `/api/qa`.
 
 Nếu host chỉ phục vụ file tĩnh, trình duyệt sẽ tự tải CSV Google Sheet công khai.
 

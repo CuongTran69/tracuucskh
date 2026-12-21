@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "node server.js",
     "test": "node --test",
+    "cf:dev": "npx wrangler dev",
     "pages:dev": "npx wrangler pages dev public"
   },
   "engines": {

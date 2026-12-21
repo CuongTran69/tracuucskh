@@ -1,5 +1,8 @@
 /api/*
   Cache-Control: no-store
 
+/
+  Cache-Control: no-store
+
 /*.html
   Cache-Control: no-store
