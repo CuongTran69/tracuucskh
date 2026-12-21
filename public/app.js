@@ -9,64 +9,12 @@ import {
   DEFAULT_SHEET_GID,
   DEFAULT_SHEET_ID,
   DEFAULT_SHEET_NAME,
-  DEFAULT_SHEET_URL,
   FALLBACK_ITEMS,
   PRIVATE_SHEET_WARNING,
 } from "./fallback.js";
 import { loadQaFromGoogleSheet } from "./sheet-client.js";
-import {
-  parseGid,
-  parseGidFromUrl,
-  parseSheetIdFromInput,
-  sheetEditUrl,
-} from "./sheet-target.js";
 
-const STORAGE_SHEET_ID = "cskh.sheetId";
-const STORAGE_SHEET_NAME = "cskh.sheetName";
-const STORAGE_SHEET_GID = "cskh.sheetGid";
-const STORAGE_SHEET_VERSION = "cskh.sheetVersion";
 const STORAGE_BANNER = "cskh.bannerDismissed";
-const CURRENT_SHEET_VERSION = "2";
-
-function defaultSheetState() {
-  return {
-    sheetId: DEFAULT_SHEET_ID,
-    sheetName: DEFAULT_SHEET_NAME,
-    sheetGid: DEFAULT_SHEET_GID,
-    sheetUrl: DEFAULT_SHEET_URL,
-  };
-}
-
-function readStoredSheet() {
-  const storedVersion = localStorage.getItem(STORAGE_SHEET_VERSION);
-  const storedId = localStorage.getItem(STORAGE_SHEET_ID);
-  const storedName = localStorage.getItem(STORAGE_SHEET_NAME);
-  const storedGid = localStorage.getItem(STORAGE_SHEET_GID) || "";
-  const staleDefault = !storedId || storedVersion !== CURRENT_SHEET_VERSION;
-
-  if (staleDefault) {
-    localStorage.removeItem(STORAGE_SHEET_ID);
-    localStorage.removeItem(STORAGE_SHEET_NAME);
-    localStorage.removeItem(STORAGE_SHEET_GID);
-    localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
-    return defaultSheetState();
-  }
-
-  const sheetId = storedId;
-  const sheetGid = parseGid(storedGid) || parseGid(storedName);
-  const sheetName = storedName == null || storedName === "" ? DEFAULT_SHEET_NAME : storedName;
-  return {
-    sheetId,
-    sheetName,
-    sheetGid: sheetGid || (sheetId === DEFAULT_SHEET_ID && !storedName ? DEFAULT_SHEET_GID : sheetGid),
-    sheetUrl: sheetEditUrl(
-      sheetId,
-      sheetGid || (sheetId === DEFAULT_SHEET_ID && !storedName ? DEFAULT_SHEET_GID : ""),
-    ),
-  };
-}
-
-const storedSheet = readStoredSheet();
 
 const state = {
   items: [],
@@ -76,10 +24,9 @@ const state = {
   query: "",
   product: "Tất cả",
   category: "Tất cả",
-  sheetId: storedSheet.sheetId,
-  sheetName: storedSheet.sheetName,
-  sheetGid: storedSheet.sheetGid,
-  sheetUrl: storedSheet.sheetUrl,
+  sheetId: DEFAULT_SHEET_ID,
+  sheetName: DEFAULT_SHEET_NAME,
+  sheetGid: DEFAULT_SHEET_GID,
   warning: "",
   updatedAt: "",
   loading: false,
@@ -89,8 +36,6 @@ const state = {
 const els = {
   statusPill: document.getElementById("statusPill"),
   refreshBtn: document.getElementById("refreshBtn"),
-  changeSheetBtn: document.getElementById("changeSheetBtn"),
-  openSheetLink: document.getElementById("openSheetLink"),
   shareBanner: document.getElementById("shareBanner"),
   shareBannerText: document.getElementById("shareBannerText"),
   dismissBannerBtn: document.getElementById("dismissBannerBtn"),
@@ -106,15 +51,6 @@ const els = {
   clearFiltersBtn: document.getElementById("clearFiltersBtn"),
   results: document.getElementById("results"),
   toast: document.getElementById("toast"),
-  sheetModal: document.getElementById("sheetModal"),
-  sheetForm: document.getElementById("sheetForm"),
-  sheetUrlInput: document.getElementById("sheetUrlInput"),
-  sheetTabInput: document.getElementById("sheetTabInput"),
-  sheetModalError: document.getElementById("sheetModalError"),
-  closeModalBtn: document.getElementById("closeModalBtn"),
-  cancelSheetBtn: document.getElementById("cancelSheetBtn"),
-  saveSheetBtn: document.getElementById("saveSheetBtn"),
-  resetSheetBtn: document.getElementById("resetSheetBtn"),
 };
 
 let toastTimer = 0;
@@ -127,10 +63,6 @@ function isDesktopPointer() {
 
 function isMobileLayout() {
   return window.matchMedia("(max-width: 640px)").matches;
-}
-
-function isModalOpen() {
-  return Boolean(els.sheetModal?.open);
 }
 
 function focusSearch({ preventScroll = true } = {}) {
@@ -169,7 +101,6 @@ function visibleItems() {
 }
 
 function renderStatus() {
-  els.openSheetLink.href = state.sheetUrl;
   els.statusPill.classList.remove("is-loading", "is-live", "is-fallback");
   const mobile = isMobileLayout();
   if (state.loading && !state.items.length) {
@@ -371,7 +302,6 @@ function applyPayload(data) {
   state.warning = nextWarning;
   state.dataSignature = nextSig;
   state.updatedAt = data.updatedAt || new Date().toISOString();
-  state.sheetUrl = data.sheetUrl || sheetEditUrl(state.sheetId, state.sheetGid);
   if (state.source === "sheet") {
     localStorage.removeItem(STORAGE_BANNER);
   }
@@ -423,7 +353,6 @@ async function loadData({ refresh = false, silent = false } = {}) {
         items: FALLBACK_ITEMS,
         warning: PRIVATE_SHEET_WARNING,
         updatedAt: new Date().toISOString(),
-        sheetUrl: sheetEditUrl(state.sheetId, state.sheetGid),
       });
     }
   } finally {
@@ -462,87 +391,6 @@ async function copyAnswer(answer, button) {
     button.classList.remove("is-copied");
     button.textContent = "Copy câu trả lời";
   }, 1600);
-}
-
-function openModal() {
-  els.sheetModalError.hidden = true;
-  els.sheetUrlInput.value = state.sheetUrl || state.sheetId;
-  els.sheetTabInput.value = state.sheetGid || state.sheetName;
-  if (!isModalOpen()) {
-    if (typeof els.sheetModal.showModal === "function") {
-      els.sheetModal.showModal();
-    } else {
-      els.sheetModal.setAttribute("open", "");
-    }
-  }
-  if (isDesktopPointer()) {
-    els.sheetUrlInput.focus();
-  }
-}
-
-function closeModal() {
-  if (typeof els.sheetModal.close === "function" && els.sheetModal.open) {
-    els.sheetModal.close();
-  } else {
-    els.sheetModal.removeAttribute("open");
-  }
-}
-
-function persistSheet() {
-  localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
-  localStorage.setItem(STORAGE_SHEET_ID, state.sheetId);
-  localStorage.setItem(STORAGE_SHEET_NAME, state.sheetName);
-  if (state.sheetGid) localStorage.setItem(STORAGE_SHEET_GID, state.sheetGid);
-  else localStorage.removeItem(STORAGE_SHEET_GID);
-}
-
-function saveSheet() {
-  const rawUrl = els.sheetUrlInput.value;
-  const sheetId = parseSheetIdFromInput(rawUrl);
-  const tabValue = els.sheetTabInput.value;
-  const tabGid = parseGid(tabValue);
-  const urlGid = parseGidFromUrl(rawUrl);
-  if (!sheetId) {
-    els.sheetModalError.hidden = false;
-    els.sheetModalError.textContent = "Hãy dán đúng đường liên kết Google Sheet hoặc Sheet ID.";
-    return;
-  }
-
-  state.sheetId = sheetId;
-  if (tabGid) {
-    state.sheetGid = tabGid;
-    state.sheetName = tabGid;
-  } else if (tabValue.trim()) {
-    state.sheetGid = "";
-    state.sheetName = tabValue;
-  } else if (urlGid) {
-    state.sheetGid = urlGid;
-    state.sheetName = urlGid;
-  } else if (sheetId === DEFAULT_SHEET_ID) {
-    state.sheetGid = DEFAULT_SHEET_GID;
-    state.sheetName = DEFAULT_SHEET_NAME;
-  } else {
-    state.sheetGid = "";
-    state.sheetName = "";
-  }
-  state.sheetUrl = sheetEditUrl(state.sheetId, state.sheetGid);
-  persistSheet();
-  closeModal();
-  loadData({ refresh: true });
-}
-
-function resetSheet() {
-  const defaults = defaultSheetState();
-  state.sheetId = defaults.sheetId;
-  state.sheetName = defaults.sheetName;
-  state.sheetGid = defaults.sheetGid;
-  state.sheetUrl = defaults.sheetUrl;
-  localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
-  localStorage.removeItem(STORAGE_SHEET_ID);
-  localStorage.removeItem(STORAGE_SHEET_NAME);
-  localStorage.removeItem(STORAGE_SHEET_GID);
-  closeModal();
-  loadData({ refresh: true });
 }
 
 // Tapping anywhere in the search box (icon/padding) focuses the input to summon keyboard reliably.
@@ -586,14 +434,6 @@ els.refreshBtn.addEventListener("click", () => {
   loadData({ refresh: true });
 });
 
-els.changeSheetBtn.addEventListener("click", openModal);
-els.closeModalBtn?.addEventListener("click", closeModal);
-els.cancelSheetBtn?.addEventListener("click", closeModal);
-els.resetSheetBtn.addEventListener("click", resetSheet);
-els.sheetForm?.addEventListener("submit", (event) => {
-  event.preventDefault();
-  saveSheet();
-});
 els.dismissBannerBtn.addEventListener("click", () => {
   localStorage.setItem(STORAGE_BANNER, "1");
   els.shareBanner.hidden = true;
@@ -631,32 +471,11 @@ els.results.addEventListener("click", (event) => {
   copyAnswer(item.answer, button);
 });
 
-// Fallback light-dismiss for browsers without <dialog closedby="any"> (e.g. Safari).
-if (els.sheetModal && !("closedBy" in HTMLDialogElement.prototype)) {
-  const isOutsideDialog = (event) => {
-    const rect = els.sheetModal.getBoundingClientRect();
-    return (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    );
-  };
-  let pressedOutside = false;
-  els.sheetModal.addEventListener("pointerdown", (event) => {
-    pressedOutside = isOutsideDialog(event);
-  });
-  els.sheetModal.addEventListener("pointerup", (event) => {
-    if (pressedOutside && isOutsideDialog(event)) closeModal();
-    pressedOutside = false;
-  });
-}
-
 // Tap outside the search box dismisses the mobile/app virtual keyboard without breaking scroll gestures.
 document.addEventListener(
   "pointerdown",
   (event) => {
-    if (document.activeElement !== els.searchInput || isModalOpen()) {
+    if (document.activeElement !== els.searchInput) {
       pointerStart = null;
       return;
     }
@@ -677,7 +496,7 @@ document.addEventListener(
     const dy = event.clientY - pointerStart.y;
     pointerStart = null;
     if (Math.hypot(dx, dy) >= 10) return;
-    if (document.activeElement !== els.searchInput || isModalOpen()) return;
+    if (document.activeElement !== els.searchInput) return;
     if (event.target.closest("#searchBox")) return;
     dismissKeyboard();
   },
@@ -685,14 +504,10 @@ document.addEventListener(
 );
 
 document.addEventListener("keydown", (event) => {
-  const modalOpen = isModalOpen();
   const tag = (event.target && event.target.tagName) || "";
   const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
   if (event.key === "Escape") {
-    if (modalOpen) {
-      return;
-    }
     if (state.query) {
       state.query = "";
       els.searchInput.value = "";
@@ -702,7 +517,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (event.key === "/" && !typing && !modalOpen) {
+  if (event.key === "/" && !typing) {
     event.preventDefault();
     focusSearch();
     els.searchInput.select();
@@ -717,7 +532,7 @@ if (isDesktopPointer()) {
   focusSearch();
 }
 loadData().finally(() => {
-  if (isDesktopPointer() && document.activeElement !== els.searchInput && !isModalOpen()) {
+  if (isDesktopPointer() && document.activeElement !== els.searchInput) {
     focusSearch();
   }
 });

@@ -46,7 +46,7 @@ Sheet mặc định: [CSKH - Public](https://docs.google.com/spreadsheets/d/1tO8
 - Spreadsheet ID: `1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo`
 - gid: `0`
 
-Ứng dụng tải tab mặc định bằng `gid=0` để vẫn đúng tab nếu đổi tên tab. Trong **Đổi Sheet** vẫn có thể nhập tên tab hoặc gid.
+Ứng dụng tải tab mặc định bằng `gid=0` để vẫn đúng tab nếu đổi tên tab. Cấu hình Sheet mặc định nằm trong `public/fallback.js`.
 
 Cột hàng 1:
 
