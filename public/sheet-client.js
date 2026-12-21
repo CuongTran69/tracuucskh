@@ -39,7 +39,7 @@ export async function loadQaFromGoogleSheet({ sheetId, sheetName, gid } = {}) {
     if (!items.length) {
       return fallbackPayload(
         target,
-        "Google Sheet đang trống hoặc không đọc được các cột hỏi đáp. Ứng dụng đang dùng 10 câu hỏi mẫu. Kiểm tra tab “Thông tin sản phẩm” rồi bấm Làm mới.",
+        "Google Sheet đang trống hoặc không đọc được các cột hỏi đáp. Ứng dụng đang dùng 10 câu hỏi mẫu. Kiểm tra lại dữ liệu trên Sheet rồi bấm Làm mới.",
       );
     }
 

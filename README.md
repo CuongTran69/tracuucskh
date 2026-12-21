@@ -41,13 +41,12 @@ Nếu host chỉ phục vụ file tĩnh, trình duyệt sẽ tự tải CSV Goog
 
 ## Đồng bộ Google Sheet
 
-Sheet mặc định: [3G - Telesale](https://docs.google.com/spreadsheets/d/1oLpX5lIZm5io0GCDDOqIpH1zlz01o5B7_xwKHY3piZ0/edit?gid=629261745#gid=629261745)
+Sheet mặc định: [CSKH - Public](https://docs.google.com/spreadsheets/d/1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo/edit?gid=0#gid=0)
 
-- Spreadsheet ID: `1oLpX5lIZm5io0GCDDOqIpH1zlz01o5B7_xwKHY3piZ0`
-- Tab: `Thông tin sản phẩm ` (có khoảng trắng ở cuối)
-- gid: `629261745`
+- Spreadsheet ID: `1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo`
+- gid: `0`
 
-Ứng dụng tải tab mặc định bằng `gid=629261745` để vẫn đúng tab nếu tên bị cắt khoảng trắng hoặc đổi tên. Trong **Đổi Sheet** vẫn có thể nhập tên tab hoặc gid.
+Ứng dụng tải tab mặc định bằng `gid=0` để vẫn đúng tab nếu đổi tên tab. Trong **Đổi Sheet** vẫn có thể nhập tên tab hoặc gid.
 
 Cột hàng 1:
 

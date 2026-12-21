@@ -11,7 +11,6 @@ import {
   DEFAULT_SHEET_NAME,
   DEFAULT_SHEET_URL,
   FALLBACK_ITEMS,
-  LEGACY_SHEET_ID,
   PRIVATE_SHEET_WARNING,
 } from "./fallback.js";
 import { loadQaFromGoogleSheet } from "./sheet-client.js";
@@ -25,8 +24,9 @@ import {
 const STORAGE_SHEET_ID = "cskh.sheetId";
 const STORAGE_SHEET_NAME = "cskh.sheetName";
 const STORAGE_SHEET_GID = "cskh.sheetGid";
+const STORAGE_SHEET_VERSION = "cskh.sheetVersion";
 const STORAGE_BANNER = "cskh.bannerDismissed";
-const LEGACY_SHEET_NAME = "Hỏi đáp CSKH";
+const CURRENT_SHEET_VERSION = "2";
 
 function defaultSheetState() {
   return {
@@ -38,18 +38,17 @@ function defaultSheetState() {
 }
 
 function readStoredSheet() {
+  const storedVersion = localStorage.getItem(STORAGE_SHEET_VERSION);
   const storedId = localStorage.getItem(STORAGE_SHEET_ID);
   const storedName = localStorage.getItem(STORAGE_SHEET_NAME);
   const storedGid = localStorage.getItem(STORAGE_SHEET_GID) || "";
-  const staleDefault =
-    !storedId ||
-    storedId === LEGACY_SHEET_ID ||
-    (storedId === DEFAULT_SHEET_ID && storedName === LEGACY_SHEET_NAME && !storedGid);
+  const staleDefault = !storedId || storedVersion !== CURRENT_SHEET_VERSION;
 
   if (staleDefault) {
     localStorage.removeItem(STORAGE_SHEET_ID);
     localStorage.removeItem(STORAGE_SHEET_NAME);
     localStorage.removeItem(STORAGE_SHEET_GID);
+    localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
     return defaultSheetState();
   }
 
@@ -490,6 +489,7 @@ function closeModal() {
 }
 
 function persistSheet() {
+  localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
   localStorage.setItem(STORAGE_SHEET_ID, state.sheetId);
   localStorage.setItem(STORAGE_SHEET_NAME, state.sheetName);
   if (state.sheetGid) localStorage.setItem(STORAGE_SHEET_GID, state.sheetGid);
@@ -537,6 +537,7 @@ function resetSheet() {
   state.sheetName = defaults.sheetName;
   state.sheetGid = defaults.sheetGid;
   state.sheetUrl = defaults.sheetUrl;
+  localStorage.setItem(STORAGE_SHEET_VERSION, CURRENT_SHEET_VERSION);
   localStorage.removeItem(STORAGE_SHEET_ID);
   localStorage.removeItem(STORAGE_SHEET_NAME);
   localStorage.removeItem(STORAGE_SHEET_GID);

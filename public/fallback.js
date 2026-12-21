@@ -1,9 +1,8 @@
-export const DEFAULT_SHEET_ID = "1oLpX5lIZm5io0GCDDOqIpH1zlz01o5B7_xwKHY3piZ0";
-export const DEFAULT_SHEET_GID = "629261745";
-export const DEFAULT_SHEET_NAME = "Thông tin sản phẩm ";
+export const DEFAULT_SHEET_ID = "1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo";
+export const DEFAULT_SHEET_GID = "0";
+export const DEFAULT_SHEET_NAME = "Trang tính1";
 export const DEFAULT_SHEET_URL =
-  "https://docs.google.com/spreadsheets/d/1oLpX5lIZm5io0GCDDOqIpH1zlz01o5B7_xwKHY3piZ0/edit?gid=629261745#gid=629261745";
-export const LEGACY_SHEET_ID = "1S6RvBQ3vCxnTmO8ZLDHhLwqB_ZWiGAydmGS3yW_Rb8c";
+  "https://docs.google.com/spreadsheets/d/1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo/edit?gid=0#gid=0";
 
 export const FALLBACK_ITEMS = [
   {
