@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0f6e6b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="description" content="Kho Tra Cứu CSKH Nhanh — tìm câu trả lời mẫu khi đang nghe máy hoặc chat." />
     <title>Kho Tra Cứu CSKH</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -58,7 +61,7 @@
       <div class="search-dock">
         <div class="search-wrap">
           <label class="sr-only" for="searchInput">Tìm câu hỏi hoặc câu trả lời</label>
-          <div class="search-box">
+          <div class="search-box" id="searchBox">
             <span class="search-icon" aria-hidden="true">⌕</span>
             <input
               id="searchInput"
@@ -66,11 +69,12 @@
               inputmode="search"
               enterkeyhint="search"
               autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
               spellcheck="false"
-              autofocus
               placeholder="Tìm: tq85 bình nào, khách chê đắt quá, ck vib…"
             />
-            <kbd class="search-hint">/</kbd>
+            <kbd class="search-hint" aria-hidden="true">/</kbd>
             <button type="button" id="clearSearchBtn" class="clear-btn" hidden aria-label="Xóa tìm kiếm">×</button>
           </div>
           <div class="hot-searches" id="hotSearches" aria-label="Tìm nhanh">
@@ -88,46 +92,52 @@
         </div>
       </div>
 
-      <div class="filters">
-        <div class="filter-block">
-          <div class="filter-label">Sản phẩm</div>
-          <div id="productChips" class="chips" role="list"></div>
-        </div>
-        <div class="filter-block category-block">
-          <button type="button" id="categoryToggle" class="category-toggle" aria-expanded="false" aria-controls="categoryPanel">
-            Lọc tình huống ▾
-          </button>
-          <div class="filter-label category-label">Nhóm tình huống</div>
-          <div id="categoryPanel" class="category-panel">
-            <div id="categoryChips" class="chips" role="list"></div>
+      <section class="filters" id="filtersSection" aria-label="Bộ lọc tùy chọn">
+        <div class="filter-controls">
+          <div class="filter-field">
+            <label class="filter-label" for="productSelect">Sản phẩm</label>
+            <div class="select-wrap">
+              <select id="productSelect" class="filter-select" name="product"></select>
+            </div>
           </div>
+          <div class="filter-field">
+            <label class="filter-label" for="categorySelect">Tình huống</label>
+            <div class="select-wrap">
+              <select id="categorySelect" class="filter-select" name="category"></select>
+            </div>
+          </div>
+          <button type="button" id="clearFiltersBtn" class="btn btn-secondary filter-clear" hidden>
+            Xóa lọc
+          </button>
         </div>
-      </div>
+      </section>
 
       <main id="results" class="results" aria-live="polite"></main>
     </div>
 
     <div id="toast" class="toast" hidden role="status"></div>
 
-    <div id="sheetModal" class="modal" hidden>
-      <div class="modal-backdrop" data-close-modal></div>
-      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sheetModalTitle">
-        <h2 id="sheetModalTitle">Đổi Google Sheet</h2>
+    <dialog id="sheetModal" class="modal-dialog" closedby="any" aria-labelledby="sheetModalTitle">
+      <form id="sheetForm" class="modal-card" method="dialog" novalidate>
+        <div class="modal-head">
+          <h2 id="sheetModalTitle">Đổi Google Sheet</h2>
+          <button type="button" id="closeModalBtn" class="modal-close" aria-label="Đóng hộp thoại">×</button>
+        </div>
         <p class="modal-help">
           Dán đường liên kết Google Sheet hoặc Sheet ID. Tab mặc định là <strong>Thông tin sản phẩm</strong> (gid <strong>629261745</strong>). Có thể nhập tên tab hoặc gid.
         </p>
         <label for="sheetUrlInput">Đường liên kết hoặc Sheet ID</label>
-        <input id="sheetUrlInput" type="text" placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=629261745" />
+        <input id="sheetUrlInput" type="text" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=629261745" />
         <label for="sheetTabInput">Tên tab hoặc gid</label>
-        <input id="sheetTabInput" type="text" placeholder="629261745 hoặc tên tab" />
+        <input id="sheetTabInput" type="text" autocomplete="off" spellcheck="false" placeholder="629261745 hoặc tên tab" />
         <p id="sheetModalError" class="modal-error" hidden></p>
         <div class="modal-actions">
           <button type="button" id="resetSheetBtn" class="btn btn-ghost">Dùng Sheet mặc định</button>
-          <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
-          <button type="button" id="saveSheetBtn" class="btn btn-primary">Lưu và tải lại</button>
+          <button type="button" id="cancelSheetBtn" class="btn btn-secondary">Hủy</button>
+          <button type="submit" id="saveSheetBtn" class="btn btn-primary">Lưu và tải lại</button>
         </div>
-      </div>
-    </div>
+      </form>
+    </dialog>
 
     <script type="module" src="/app.js"></script>
   </body>

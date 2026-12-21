@@ -77,7 +77,6 @@ const state = {
   query: "",
   product: "Tất cả",
   category: "Tất cả",
-  categoryOpen: false,
   sheetId: storedSheet.sheetId,
   sheetName: storedSheet.sheetName,
   sheetGid: storedSheet.sheetGid,
@@ -85,6 +84,7 @@ const state = {
   warning: "",
   updatedAt: "",
   loading: false,
+  manualRefreshing: false,
 };
 
 const els = {
@@ -95,27 +95,54 @@ const els = {
   shareBanner: document.getElementById("shareBanner"),
   shareBannerText: document.getElementById("shareBannerText"),
   dismissBannerBtn: document.getElementById("dismissBannerBtn"),
+  searchBox: document.getElementById("searchBox"),
   searchInput: document.getElementById("searchInput"),
   clearSearchBtn: document.getElementById("clearSearchBtn"),
   resultCount: document.getElementById("resultCount"),
   updatedAt: document.getElementById("updatedAt"),
   hotSearches: document.getElementById("hotSearches"),
-  productChips: document.getElementById("productChips"),
-  categoryChips: document.getElementById("categoryChips"),
-  categoryToggle: document.getElementById("categoryToggle"),
-  categoryPanel: document.getElementById("categoryPanel"),
+  filtersSection: document.getElementById("filtersSection"),
+  productSelect: document.getElementById("productSelect"),
+  categorySelect: document.getElementById("categorySelect"),
+  clearFiltersBtn: document.getElementById("clearFiltersBtn"),
   results: document.getElementById("results"),
   toast: document.getElementById("toast"),
   sheetModal: document.getElementById("sheetModal"),
+  sheetForm: document.getElementById("sheetForm"),
   sheetUrlInput: document.getElementById("sheetUrlInput"),
   sheetTabInput: document.getElementById("sheetTabInput"),
   sheetModalError: document.getElementById("sheetModalError"),
+  closeModalBtn: document.getElementById("closeModalBtn"),
+  cancelSheetBtn: document.getElementById("cancelSheetBtn"),
   saveSheetBtn: document.getElementById("saveSheetBtn"),
   resetSheetBtn: document.getElementById("resetSheetBtn"),
 };
 
 let toastTimer = 0;
 let copiedTimer = 0;
+let pointerStart = null;
+
+function isDesktopPointer() {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+function isMobileLayout() {
+  return window.matchMedia("(max-width: 640px)").matches;
+}
+
+function isModalOpen() {
+  return Boolean(els.sheetModal?.open);
+}
+
+function focusSearch({ preventScroll = true } = {}) {
+  els.searchInput.focus({ preventScroll });
+}
+
+function dismissKeyboard() {
+  if (document.activeElement === els.searchInput) {
+    els.searchInput.blur();
+  }
+}
 
 function formatTime(iso) {
   if (!iso) return "";
@@ -142,10 +169,6 @@ function visibleItems() {
   return searchItems(items, state.query);
 }
 
-function isMobileLayout() {
-  return window.matchMedia("(max-width: 640px)").matches;
-}
-
 function renderStatus() {
   els.openSheetLink.href = state.sheetUrl;
   els.statusPill.classList.remove("is-loading", "is-live", "is-fallback");
@@ -164,6 +187,14 @@ function renderStatus() {
     els.statusPill.setAttribute("aria-label", "Đang dùng dữ liệu mẫu");
   }
 
+  if (els.refreshBtn) {
+    els.refreshBtn.disabled = state.manualRefreshing;
+    const full = els.refreshBtn.querySelector(".label-full");
+    const short = els.refreshBtn.querySelector(".label-short");
+    if (full) full.textContent = state.manualRefreshing ? "Đang tải…" : "Làm mới";
+    if (short) short.textContent = state.manualRefreshing ? "…" : "Mới";
+  }
+
   const dismissed = localStorage.getItem(STORAGE_BANNER) === "1";
   const showBanner = state.source === "fallback" && state.warning && !dismissed;
   els.shareBanner.hidden = !showBanner;
@@ -171,58 +202,54 @@ function renderStatus() {
   els.updatedAt.textContent = formatTime(state.updatedAt);
 }
 
-function renderChips() {
+function renderFilterOptions(selectEl, items, selectedValue) {
+  selectEl.innerHTML = items
+    .map(
+      (item) =>
+        `<option value="${escapeAttr(item.label)}"${item.label === selectedValue ? " selected" : ""}>${escapeHtml(item.label)} (${item.count})</option>`,
+    )
+    .join("");
+  selectEl.value = selectedValue;
+  selectEl.classList.toggle("is-filtered", selectedValue !== "Tất cả");
+}
+
+function renderFilters() {
   const productCounts = countBy(state.items, "product");
   const products = uniqueValues(state.items, "product");
-  const productItems = [{ label: "Tất cả", count: state.items.length }, ...products.map((label) => ({
-    label,
-    count: productCounts.get(label) || 0,
-  }))];
+  if (state.product !== "Tất cả" && !products.includes(state.product)) {
+    state.product = "Tất cả";
+  }
+  const productItems = [
+    { label: "Tất cả", count: state.items.length },
+    ...products.map((label) => ({
+      label,
+      count: productCounts.get(label) || 0,
+    })),
+  ];
 
-  const scoped = state.product === "Tất cả"
-    ? state.items
-    : state.items.filter((item) => item.product === state.product);
+  const scoped =
+    state.product === "Tất cả"
+      ? state.items
+      : state.items.filter((item) => item.product === state.product);
   const categoryCounts = countBy(scoped, "category");
   const categories = uniqueValues(scoped, "category");
-  const categoryItems = [{ label: "Tất cả", count: scoped.length }, ...categories.map((label) => ({
-    label,
-    count: categoryCounts.get(label) || 0,
-  }))];
-
   if (state.category !== "Tất cả" && !categories.includes(state.category)) {
     state.category = "Tất cả";
   }
+  const categoryItems = [
+    { label: "Tất cả", count: scoped.length },
+    ...categories.map((label) => ({
+      label,
+      count: categoryCounts.get(label) || 0,
+    })),
+  ];
 
-  els.productChips.innerHTML = productItems
-    .map((item) => {
-      const group = item.label === "Tất cả" ? "all" : productGroup(item.label);
-      return `
-        <button type="button" class="chip chip-${group}${state.product === item.label ? " is-active" : ""}" data-product="${escapeAttr(item.label)}">
-          ${escapeHtml(item.label)}<span class="count">${item.count}</span>
-        </button>
-      `;
-    })
-    .join("");
+  renderFilterOptions(els.productSelect, productItems, state.product);
+  renderFilterOptions(els.categorySelect, categoryItems, state.category);
 
-  if (els.categoryToggle) {
-    const active = state.category !== "Tất cả";
-    const open = Boolean(state.categoryOpen || active);
-    els.categoryToggle.textContent = `${active ? state.category : "Lọc tình huống"} ${open ? "▴" : "▾"}`;
-    els.categoryToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    els.categoryToggle.classList.toggle("is-active", active);
-  }
-  document.body.classList.toggle("category-open", Boolean(state.categoryOpen || state.category !== "Tất cả"));
-  els.categoryToggle?.closest(".category-block")?.classList.toggle("has-active-category", state.category !== "Tất cả");
-
-  els.categoryChips.innerHTML = categoryItems
-    .map(
-      (item) => `
-        <button type="button" class="chip${state.category === item.label ? " is-active" : ""}" data-category="${escapeAttr(item.label)}">
-          ${escapeHtml(item.label)}<span class="count">${item.count}</span>
-        </button>
-      `,
-    )
-    .join("");
+  const hasActiveFilter = state.product !== "Tất cả" || state.category !== "Tất cả";
+  els.clearFiltersBtn.hidden = !hasActiveFilter;
+  els.filtersSection?.classList.toggle("has-active-filter", hasActiveFilter);
 }
 
 function escapeHtml(value) {
@@ -246,11 +273,14 @@ function normalizeHotQuery(value) {
 function applyHotSearch(query) {
   state.product = "Tất cả";
   state.category = "Tất cả";
-  state.categoryOpen = false;
   state.query = query;
   els.searchInput.value = query;
   render();
-  els.searchInput.focus();
+  if (isDesktopPointer()) {
+    focusSearch();
+  } else {
+    dismissKeyboard();
+  }
 }
 
 function renderResults() {
@@ -278,9 +308,9 @@ function renderResults() {
     const filtered = state.product !== "Tất cả" || state.category !== "Tất cả";
     const globalCount = filtered && searching ? searchItems(state.items, state.query).length : 0;
     if (globalCount > 0) {
-      els.results.innerHTML = `<div class="empty">Không có kết quả trong bộ lọc hiện tại, nhưng có <strong>${globalCount}</strong> kết quả ở Tất cả.<div style="margin-top:10px"><button type="button" class="btn btn-primary" data-reset-filters>Xem trong Tất cả (${globalCount})</button></div></div>`;
+      els.results.innerHTML = `<div class="empty">Không có kết quả trong bộ lọc hiện tại, nhưng có <strong>${globalCount}</strong> kết quả ở Tất cả.<div class="empty-actions"><button type="button" class="btn btn-primary" data-reset-filters>Xem trong Tất cả (${globalCount})</button></div></div>`;
     } else {
-      els.results.innerHTML = `<div class="empty">Không tìm thấy câu hỏi phù hợp. Thử từ khóa khác hoặc chọn Tất cả.</div>`;
+      els.results.innerHTML = `<div class="empty">Không tìm thấy câu hỏi phù hợp. Thử từ khóa khác hoặc bấm <strong>Xóa tìm kiếm</strong>.</div>`;
     }
     return;
   }
@@ -322,7 +352,7 @@ function renderResults() {
 
 function render() {
   renderStatus();
-  renderChips();
+  renderFilters();
   renderResults();
 }
 
@@ -371,6 +401,7 @@ async function loadFromApi(refresh) {
 async function loadData({ refresh = false, silent = false } = {}) {
   if (!silent) {
     state.loading = true;
+    if (refresh) state.manualRefreshing = true;
     renderStatus();
     if (!state.items.length) renderResults();
   }
@@ -398,17 +429,22 @@ async function loadData({ refresh = false, silent = false } = {}) {
     }
   } finally {
     state.loading = false;
+    state.manualRefreshing = false;
     if (changed || !silent) render();
     else renderStatus();
   }
 }
 
 async function copyAnswer(answer, button) {
+  dismissKeyboard();
   try {
     await navigator.clipboard.writeText(answer);
   } catch {
     const area = document.createElement("textarea");
     area.value = answer;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
     document.body.appendChild(area);
     area.select();
     document.execCommand("copy");
@@ -430,15 +466,27 @@ async function copyAnswer(answer, button) {
 }
 
 function openModal() {
-  els.sheetModal.hidden = false;
   els.sheetModalError.hidden = true;
   els.sheetUrlInput.value = state.sheetUrl || state.sheetId;
   els.sheetTabInput.value = state.sheetGid || state.sheetName;
-  els.sheetUrlInput.focus();
+  if (!isModalOpen()) {
+    if (typeof els.sheetModal.showModal === "function") {
+      els.sheetModal.showModal();
+    } else {
+      els.sheetModal.setAttribute("open", "");
+    }
+  }
+  if (isDesktopPointer()) {
+    els.sheetUrlInput.focus();
+  }
 }
 
 function closeModal() {
-  els.sheetModal.hidden = true;
+  if (typeof els.sheetModal.close === "function" && els.sheetModal.open) {
+    els.sheetModal.close();
+  } else {
+    els.sheetModal.removeAttribute("open");
+  }
 }
 
 function persistSheet() {
@@ -496,16 +544,35 @@ function resetSheet() {
   loadData({ refresh: true });
 }
 
+// Tapping anywhere in the search box (icon/padding) focuses the input to summon keyboard reliably.
+els.searchBox.addEventListener("click", (event) => {
+  if (event.target.closest("#clearSearchBtn")) return;
+  if (document.activeElement !== els.searchInput) {
+    focusSearch({ preventScroll: false });
+  }
+});
+
 els.searchInput.addEventListener("input", () => {
   state.query = els.searchInput.value;
   renderResults();
 });
 
+els.searchInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  dismissKeyboard();
+});
+
 els.clearSearchBtn.addEventListener("click", () => {
   state.query = "";
   els.searchInput.value = "";
-  els.searchInput.focus();
   renderResults();
+  if (isDesktopPointer()) {
+    focusSearch();
+  } else {
+    dismissKeyboard();
+  }
 });
 
 els.hotSearches?.addEventListener("click", (event) => {
@@ -514,39 +581,37 @@ els.hotSearches?.addEventListener("click", (event) => {
   applyHotSearch(button.getAttribute("data-query") || "");
 });
 
-function focusSearch() {
-  els.searchInput.focus({ preventScroll: true });
-}
-
 els.refreshBtn.addEventListener("click", () => {
   loadData({ refresh: true });
 });
 
 els.changeSheetBtn.addEventListener("click", openModal);
-els.saveSheetBtn.addEventListener("click", saveSheet);
+els.closeModalBtn?.addEventListener("click", closeModal);
+els.cancelSheetBtn?.addEventListener("click", closeModal);
 els.resetSheetBtn.addEventListener("click", resetSheet);
+els.sheetForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveSheet();
+});
 els.dismissBannerBtn.addEventListener("click", () => {
   localStorage.setItem(STORAGE_BANNER, "1");
   els.shareBanner.hidden = true;
 });
 
-els.productChips.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-product]");
-  if (!button) return;
-  state.product = button.getAttribute("data-product") || "Tất cả";
+els.productSelect.addEventListener("change", () => {
+  state.product = els.productSelect.value || "Tất cả";
+  state.category = "Tất cả";
   render();
 });
 
-els.categoryToggle?.addEventListener("click", () => {
-  state.categoryOpen = !state.categoryOpen;
-  renderChips();
+els.categorySelect.addEventListener("change", () => {
+  state.category = els.categorySelect.value || "Tất cả";
+  render();
 });
 
-els.categoryChips.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-category]");
-  if (!button) return;
-  state.category = button.getAttribute("data-category") || "Tất cả";
-  state.categoryOpen = state.category !== "Tất cả";
+els.clearFiltersBtn.addEventListener("click", () => {
+  state.product = "Tất cả";
+  state.category = "Tất cả";
   render();
 });
 
@@ -554,9 +619,8 @@ els.results.addEventListener("click", (event) => {
   if (event.target.closest("[data-reset-filters]")) {
     state.product = "Tất cả";
     state.category = "Tất cả";
-    state.categoryOpen = false;
     render();
-    focusSearch();
+    if (isDesktopPointer()) focusSearch();
     return;
   }
   const button = event.target.closest("[data-copy]");
@@ -566,18 +630,66 @@ els.results.addEventListener("click", (event) => {
   copyAnswer(item.answer, button);
 });
 
-els.sheetModal.addEventListener("click", (event) => {
-  if (event.target.matches("[data-close-modal]")) closeModal();
-});
+// Fallback light-dismiss for browsers without <dialog closedby="any"> (e.g. Safari).
+if (els.sheetModal && !("closedBy" in HTMLDialogElement.prototype)) {
+  const isOutsideDialog = (event) => {
+    const rect = els.sheetModal.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
+  let pressedOutside = false;
+  els.sheetModal.addEventListener("pointerdown", (event) => {
+    pressedOutside = isOutsideDialog(event);
+  });
+  els.sheetModal.addEventListener("pointerup", (event) => {
+    if (pressedOutside && isOutsideDialog(event)) closeModal();
+    pressedOutside = false;
+  });
+}
+
+// Tap outside the search box dismisses the mobile/app virtual keyboard without breaking scroll gestures.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (document.activeElement !== els.searchInput || isModalOpen()) {
+      pointerStart = null;
+      return;
+    }
+    if (event.target.closest("#searchBox")) {
+      pointerStart = null;
+      return;
+    }
+    pointerStart = { x: event.clientX, y: event.clientY };
+  },
+  { passive: true },
+);
+
+document.addEventListener(
+  "pointerup",
+  (event) => {
+    if (!pointerStart) return;
+    const dx = event.clientX - pointerStart.x;
+    const dy = event.clientY - pointerStart.y;
+    pointerStart = null;
+    if (Math.hypot(dx, dy) >= 10) return;
+    if (document.activeElement !== els.searchInput || isModalOpen()) return;
+    if (event.target.closest("#searchBox")) return;
+    dismissKeyboard();
+  },
+  { passive: true },
+);
 
 document.addEventListener("keydown", (event) => {
-  const modalOpen = !els.sheetModal.hidden;
+  const modalOpen = isModalOpen();
   const tag = (event.target && event.target.tagName) || "";
-  const typing = tag === "INPUT" || tag === "TEXTAREA";
+  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
   if (event.key === "Escape") {
     if (modalOpen) {
-      closeModal();
       return;
     }
     if (state.query) {
@@ -585,13 +697,13 @@ document.addEventListener("keydown", (event) => {
       els.searchInput.value = "";
       render();
     }
-    els.searchInput.blur();
+    dismissKeyboard();
     return;
   }
 
   if (event.key === "/" && !typing && !modalOpen) {
     event.preventDefault();
-    els.searchInput.focus();
+    focusSearch();
     els.searchInput.select();
   }
 });
@@ -600,9 +712,13 @@ window.matchMedia("(max-width: 640px)").addEventListener("change", () => {
   renderStatus();
 });
 
-focusSearch();
+if (isDesktopPointer()) {
+  focusSearch();
+}
 loadData().finally(() => {
-  if (document.activeElement !== els.searchInput && els.sheetModal.hidden) focusSearch();
+  if (isDesktopPointer() && document.activeElement !== els.searchInput && !isModalOpen()) {
+    focusSearch();
+  }
 });
 setInterval(() => {
   if (document.visibilityState === "visible") loadData({ silent: true });
