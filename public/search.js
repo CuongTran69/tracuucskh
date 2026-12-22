@@ -305,6 +305,8 @@ const SHOP_CODE_RE = /^(?:tq\d+[a-z]?|tthl(?:89k)?)$/;
 // ("bao lau", "cham") also occur in product questions such as "hẹn được bao lâu", "chạm khắc".
 const POLICY_PHRASE_RE =
   /\b(?:ship|giao|nhan hang|(?:bao lau|may ngay|bn ngay) (?:thi |moi |la )*(?:nhan|toi)|kiem hang|kiem tra hang|check hang|dong kiem|xem hang|doi tra|bao hanh|bh|chuyen khoan|stk|so lua|lua dao|che dat|che mac|che gia|gia cao)\b/;
+const PRICE_PHRASE_RE =
+  /\bgia\b(?! (?:dinh|cao|dat))|\bship (?:\S+ ){0,3}(?:bao nhieu|bn)\b(?! ngay)|\b(?:bao nhieu|bn) tien\b/;
 const GENERAL_GROUPS = new Set(["chung", "telesale", "other"]);
 const LEGACY_ATTRIBUTE_PATTERNS = [
   ["spec_info", /chat lieu|nhua|dong thau|silicon|abs|thep/],
@@ -923,7 +925,9 @@ export function prepareQuery(query) {
 
   // Accept sloppy code typing: "tq.87", "t q87", "tq87chat lieu"
   const phrase = normalizeSearchText(rawKey)
-    .replace(/\bt\s?q\s*(\d+)/g, "tq$1")
+    .replace(/\bt q\s?(\d{2,4})\b|\btq (\d{2,4})\b/g, (_, a, b) => `tq${a ?? b}`)
+    // A lone digit is a half-typed code only at the start or end; elsewhere "tq 2 nam" is ordinary text
+    .replace(/^tq (\d)\b|\btq (\d)$/, (_, a, b) => `tq${a ?? b}`)
     .replace(/\b(tq\d{2,4})([a-z]{2,})/g, "$1 $2");
   const rawWords = applyShorthandNormalization(phrase ? phrase.split(" ") : []);
   const normalizedPhrase = rawWords.join(" ");
@@ -1515,13 +1519,22 @@ function asksProductAttribute(prepared) {
   return prepared.intents.every((intent) => ATTRIBUTE_INTENTS.has(intent));
 }
 
+function isPriceRow(indexed) {
+  return /\bgia\b/.test(indexed.question.norm) && !isGeneralGroup(indexed.group);
+}
+
 // `catalog` is the unfiltered list, so a code hidden by the current filter is not mistaken for unknown.
 export function searchItems(items, query, catalog = items) {
   if (!String(query ?? "").trim()) return items;
+  // Pancake shortcuts such as "/tq87anhthat" are written verbatim in the Sheet
+  const shortcut = normalizeSearchText(query);
+  if (/^tq\d{2,4}[a-z]{2,}$/.test(shortcut)) {
+    const hits = items.filter((item) => getIndexedItem(item).fullText.includes(shortcut));
+    if (hits.length) return hits;
+  }
   const prepared = prepareQuery(query);
   const { prepared: effectivePrepared, typedCode } = resolveProductLock(catalog.map(getIndexedItem), prepared);
   const hasNonProductQuery = effectivePrepared.nonProductWords.length > 0;
-  const asksPolicy = hasNonProductQuery && !asksProductAttribute(effectivePrepared);
   const isDedicatedPolicyRow = (indexed) =>
     POLICY_PHRASE_RE.test(effectivePrepared.phrase) && intentScore(indexed, effectivePrepared) >= 300;
   const matchesAllNonProductWords = (indexed) =>
@@ -1529,17 +1542,25 @@ export function searchItems(items, query, catalog = items) {
     effectivePrepared.nonProductWords.length;
   const productUnavailable =
     typedCode && !items.some((item) => matchesProductLock(getIndexedItem(item), effectivePrepared));
+  const asksPolicy = hasNonProductQuery && !asksProductAttribute(effectivePrepared);
+  const asksShippingCost =
+    /\bship\b/.test(effectivePrepared.phrase) &&
+    (/\b(?:phi|tien) ship\b/.test(effectivePrepared.phrase) || PRICE_PHRASE_RE.test(effectivePrepared.phrase));
+  const isShippingFeeRow = (indexed) => isGeneralGroup(indexed.group) && /phi ship/.test(indexed.question.norm);
   const phrasePrepared =
     effectivePrepared.phrase === String(query) ? effectivePrepared : prepareQuery(effectivePrepared.phrase);
 
+  // Rows shown first regardless of ranking. Without a product price row to quote, shipping cost is
+  // answered by the shared fee rows however the question is worded.
+  let leadRows =
+    productUnavailable && asksShippingCost ? items.filter((item) => isShippingFeeRow(getIndexedItem(item))) : [];
+
   let pool = items.filter((item) => {
+    if (leadRows.includes(item)) return false;
     const indexed = getIndexedItem(item);
     if (productUnavailable) {
-      return (
-        asksPolicy &&
-        isGeneralGroup(indexed.group) &&
-        (isDedicatedPolicyRow(indexed) || matchesAllNonProductWords(indexed))
-      );
+      if (!isGeneralGroup(indexed.group)) return false;
+      return asksPolicy && (isDedicatedPolicyRow(indexed) || matchesAllNonProductWords(indexed));
     }
     return isRelevant(indexed, effectivePrepared) || matchesPrepared(indexed, phrasePrepared);
   });
@@ -1580,8 +1601,13 @@ export function searchItems(items, query, catalog = items) {
         })
       : [];
 
-    if (policyHits.length) pool = policyHits;
-    else if (locked.length) pool = locked;
+    if (policyHits.length) {
+      // "giá bao nhiêu, ship mấy ngày" asks two things: keep the product's price row next to the policy
+      if (!productUnavailable && PRICE_PHRASE_RE.test(effectivePrepared.phrase)) {
+        leadRows = locked.filter((item) => isPriceRow(getIndexedItem(item)));
+      }
+      pool = policyHits;
+    } else if (locked.length) pool = locked;
   }
 
   if (effectivePrepared.intents.includes("scam")) {
@@ -1620,13 +1646,14 @@ export function searchItems(items, query, catalog = items) {
       (effectivePrepared.productCodes.length ? legacyAttributeScore(getIndexedItem(item), effectivePrepared) : 0),
   }));
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
-  if (!scored.length) return [];
+  if (!scored.length) return leadRows;
 
   const top = scored[0].score;
   const floor = Math.max(40, top - 420);
-  return scored
+  const ranked = scored
     .filter((entry, index) => index === 0 || entry.score >= floor)
     .map((entry) => entry.item);
+  return [...leadRows, ...ranked];
 }
 
 const SLOT_INTENT_MAP = {

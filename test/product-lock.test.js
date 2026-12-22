@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadQaData } from "../lib/sheets.js";
+import { SNAPSHOT } from "../test-support/sheet.js";
 import { buildProductSpecs } from "../lib/specs.js";
 import { productGroup, searchItems, searchSpecs } from "../public/search.js";
 
@@ -10,7 +10,8 @@ const row = (id, product, category, question, answer, notes = "") => ({ id, prod
 const ITEMS = [
   row("lamp-size", "TQ87 - Đèn lồng LED", "Thông số & Cách dùng", "Kích thước, loại đui & có kèm đui không?", "Dạ đèn nhựa PVC cao 20cm, lắp đui xoáy E27 ạ."),
   row("lamp-price", "TQ87 - Đèn lồng LED", "Giá & Combo", "Giá & phí ship đèn lồng LED?", "1 đèn: 89k + 30k ship. 2 đèn: 179k (miễn ship)."),
-  row("lamp-photo", "TQ87 - Đèn lồng LED", "Ảnh / Video thật", "Xin xem ảnh thật / video đèn", "Dạ em gửi ảnh ạ. Nhận hàng anh/chị cứ mở ra kiểm tra."),
+  row("lamp-photo", "TQ87 - Đèn lồng LED", "Ảnh / Video thật", "Xin xem ảnh thật / video đèn", "Dạ em gửi ảnh ạ. Nhận hàng anh/chị cứ mở ra kiểm tra.", "Gõ /tq87anhthat"),
+  row("laser", "TQ93 - Đèn pin laser zoom K6607", "Giá & Combo", "8. Giá bán, combo & phí ship?", "K6607 giá 139k."),
   row("kit-info", "TQ90 - Bộ sửa kính mắt mini", "Thông số & Cách dùng", "1. Thông tin & Chất liệu sản phẩm?", "Đệm mũi silicon/nhựa, nặng khoảng 90g/bộ.", "Chất liệu: silicon."),
   row("kit-use", "TQ90 - Bộ sửa kính mắt mini", "Thông số & Cách dùng", "5. Công năng & trường hợp dùng được / không dùng được?", "Dùng thay ốc kính."),
   row("truck", "TQ96 - Đèn LED viền xe tải 70 bóng", "Thông số & Cách dùng", "5. Công năng & trường hợp dùng được / không dùng được?", "Gắn viền xe tải."),
@@ -19,6 +20,7 @@ const ITEMS = [
   row("truck-info", "TQ96 - Đèn LED viền xe tải 70 bóng", "Thông số & Cách dùng", "1. Thông tin & Chất liệu sản phẩm?", "Nhựa dẻo, nặng khoảng 140g."),
   row("ping", "Quy định chung", "Xử lý & Giữ đơn", "Khách chỉ nhắn chấm / quan tâm", "Dạ anh/chị cần tư vấn mẫu nào ạ?"),
   row("ship", "Quy định chung", "Giao hàng & Kiểm hàng", "Bao lâu nhận hàng? Có được kiểm hàng không?", "Miền Bắc 1–2 ngày."),
+  row("ship-fee", "Quy định chung", "Giá & Phí ship", "Khách xin miễn / giảm phí ship", "Dạ phí ship 30k ạ."),
   row("pricey", "Kịch bản Telesale", "Phản đối về giá", "Khách chê giá đắt / cao", "Dạ giá đã gồm kiểm hàng ạ."),
   row("return", "Quy định chung", "Đổi trả & Thanh toán", "Chính sách đổi trả & bảo hành?", "Đổi trả trong 7 ngày."),
 ];
@@ -75,9 +77,30 @@ test("a filtered list still resolves codes against the full catalog", () => {
   assert.deepEqual(searchItems(lamps, "tq90 chat lieu", ITEMS), []);
 });
 
-test("live Sheet: every product code stays locked across common attributes", async () => {
-  const { source, items } = await loadQaData({ bypassCache: true });
-  assert.equal(source, "sheet");
+test("a filter hiding the product does not turn its model number into free text", () => {
+  const objections = ITEMS.filter((item) => item.category === "Phản đối về giá");
+  assert.deepEqual(searchItems(objections, "k6607 gia", ITEMS), []);
+});
+
+test("price asked together with a policy returns both answers, price first", () => {
+  assert.deepEqual(ids("tq87 gia bao nhieu ship may ngay"), ["lamp-price", "ship"]);
+  assert.deepEqual(ids("tq87 gia bao nhieu bao hanh may thang"), ["lamp-price", "return"]);
+  assert.deepEqual(ids("tq87 ship may ngay"), ["ship"]);
+});
+
+test("shortcuts, shipping cost of unknown codes and \"tq\" as plain text", () => {
+  assert.deepEqual(ids("/tq87anhthat"), ["lamp-photo"]);
+  assert.equal(ids("tq89 phi ship bao nhieu")[0], "ship-fee");
+  assert.deepEqual(ids("tq89 gia bao nhieu"), []);
+  for (const query of ["tq89 ship bn", "tq89 gia ship", "tq89 tien ship", "tq89 gia va phi ship", "tq89 phi ship ha noi"]) {
+    assert.equal(ids(query)[0], "ship-fee", query);
+  }
+  for (const query of ["tq 9 gia", "gia tq 9", "chat lieu tq 9"]) assert.deepEqual(ids(query), [], query);
+  assert.ok(ids("sua kinh tq 1 bo").includes("kit-info"));
+});
+
+test("every product code stays locked across common attributes", () => {
+  const { items } = SNAPSHOT;
   const specs = buildProductSpecs(items);
   const attributes = [
     "", "chat lieu", "nhua gi", "kich thuoc", "size", "nang bao nhieu", "mau gi", "pin", "sac type c", "chong nuoc",
