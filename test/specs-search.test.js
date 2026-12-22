@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadQaData } from "../lib/sheets.js";
+import { SNAPSHOT } from "../test-support/sheet.js";
 import { buildProductSpecs, formatSpecPlainText } from "../lib/specs.js";
 import { highlightHtml, productGroup, searchItems, searchSpecs } from "../public/search.js";
 
-test("buildProductSpecs extracts all new 9-row products and legacy products cleanly", async () => {
-  const payload = await loadQaData({ bypassCache: true });
-  assert.equal(payload.source, "sheet");
+test("buildProductSpecs extracts all new 9-row products and legacy products cleanly", () => {
+  const payload = SNAPSHOT;
 
   const specs = buildProductSpecs(payload.items);
   assert.ok(specs.length >= 13);
@@ -53,8 +52,8 @@ test("buildProductSpecs extracts all new 9-row products and legacy products clea
   assert.ok(tthl.highlights.some((h) => h.label === "KT" && /9\s*cm/i.test(h.value)));
 });
 
-test("searchSpecs ranks new and legacy product queries accurately and flags matched slots", async () => {
-  const payload = await loadQaData({ bypassCache: true });
+test("searchSpecs ranks new and legacy product queries accurately and flags matched slots", () => {
+  const payload = SNAPSHOT;
   const specs = buildProductSpecs(payload.items);
 
   const cases = [

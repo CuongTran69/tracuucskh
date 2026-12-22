@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadQaData } from "../lib/sheets.js";
+import { SNAPSHOT } from "../test-support/sheet.js";
 import { searchItems } from "../public/search.js";
 
 const HOTLINE_CASES = [
@@ -45,9 +45,8 @@ const HOTLINE_CASES = [
   ["kich sog", /TQ81/i, /kích sóng|Wi-Fi|dán/i],
 ];
 
-test("live hotline stress queries rank the intended card first", async () => {
-  const payload = await loadQaData({ bypassCache: true });
-  assert.equal(payload.source, "sheet");
+test("hotline stress queries rank the intended card first", () => {
+  const payload = SNAPSHOT;
   assert.ok(payload.items.length >= 59);
 
   let passed = 0;
@@ -67,9 +66,8 @@ test("live hotline stress queries rank the intended card first", async () => {
   assert.equal(HOTLINE_CASES.length, 39);
 });
 
-test("new live Sheet scenarios rank the intended card first", async () => {
-  const payload = await loadQaData({ bypassCache: true });
-  assert.equal(payload.source, "sheet");
+test("new Sheet scenarios rank the intended card first", () => {
+  const payload = SNAPSHOT;
   assert.ok(payload.items.length >= 59);
 
   const top = (query) => searchItems(payload.items, query)[0];

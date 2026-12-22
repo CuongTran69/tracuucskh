@@ -10,14 +10,16 @@ import {
   DEFAULT_SHEET_GID,
   DEFAULT_SHEET_ID,
   DEFAULT_SHEET_NAME,
-  FALLBACK_ITEMS,
-  PRIVATE_SHEET_WARNING,
 } from "./fallback.js";
+import { requestTimeout } from "./request-timeout.js";
+import { loadSnapshot, readSavedData, safeStorage, withLastGoodData, writeSavedData } from "./saved-data.js";
 import { loadQaFromGoogleSheet } from "./sheet-client.js";
 import { buildProductSpecs, formatSpecPlainText, SPEC_SLOTS } from "./specs.js";
 
 const STORAGE_BANNER = "cskh.bannerDismissed";
 const STORAGE_MODE = "cskh.viewMode";
+const REFRESH_EVERY_MS = 60_000;
+const MIN_REFRESH_GAP_MS = 50_000;
 const VALID_MODES = new Set(["specs", "scripts", "all"]);
 const SCRIPT_HOT_QUERIES = [
   "Chuyển khoản",
@@ -31,12 +33,8 @@ const SCRIPT_HOT_QUERIES = [
 ];
 
 function loadSavedMode() {
-  try {
-    const saved = localStorage.getItem(STORAGE_MODE);
-    return VALID_MODES.has(saved) ? saved : "specs";
-  } catch {
-    return "specs";
-  }
+  const saved = safeStorage.getItem(STORAGE_MODE);
+  return VALID_MODES.has(saved) ? saved : "specs";
 }
 
 const state = {
@@ -54,6 +52,7 @@ const state = {
   sheetName: DEFAULT_SHEET_NAME,
   sheetGid: DEFAULT_SHEET_GID,
   warning: "",
+  reason: "",
   updatedAt: "",
   loading: false,
   manualRefreshing: false,
@@ -63,6 +62,8 @@ const els = {
   statusPill: document.getElementById("statusPill"),
   refreshBtn: document.getElementById("refreshBtn"),
   shareBanner: document.getElementById("shareBanner"),
+  shareBannerTitle: document.getElementById("shareBannerTitle"),
+  retryBtn: document.getElementById("retryBtn"),
   shareBannerText: document.getElementById("shareBannerText"),
   dismissBannerBtn: document.getElementById("dismissBannerBtn"),
   modeTablist: document.getElementById("modeTablist"),
@@ -87,6 +88,11 @@ const els = {
 let toastTimer = 0;
 let copiedTimer = 0;
 let pointerStart = null;
+let activeLoads = 0;
+let visibleLoads = 0;
+let loadOrder = 0;
+let appliedOrder = 0;
+let lastLoadAt = 0;
 
 function isDesktopPointer() {
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -118,15 +124,13 @@ function escapeAttr(value) {
   return escapeHtml(value).replace(/'/g, "&#39;");
 }
 
-function formatTime(iso) {
-  if (!iso) return "";
+function formatDataTime(iso) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return `Cập nhật ${date.toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  })}`;
+  if (!iso || Number.isNaN(date.getTime())) return "";
+  const time = date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  if (date.toDateString() === new Date().toDateString()) return time;
+  const [day, month] = [date.getDate(), date.getMonth() + 1].map((n) => String(n).padStart(2, "0"));
+  return `${time} ${day}/${month}`;
 }
 
 function showToast(message) {
@@ -162,11 +166,7 @@ function shortChipTitle(name) {
 function setMode(nextMode, { focusTab = false, preserveProduct = false } = {}) {
   if (!VALID_MODES.has(nextMode) || state.mode === nextMode) return;
   state.mode = nextMode;
-  try {
-    localStorage.setItem(STORAGE_MODE, nextMode);
-  } catch {
-    // Ignore storage failures in restricted contexts
-  }
+  safeStorage.setItem(STORAGE_MODE, nextMode);
 
   if (!preserveProduct && (state.product === "__new__" || state.product === "__old__")) {
     state.product = "Tất cả";
@@ -213,22 +213,52 @@ function renderModeTabs() {
   }
 }
 
+const STATUS_LABELS = {
+  loading: { full: "Đang tải dữ liệu…", short: "Tải…" },
+  live: { full: "Đã đồng bộ Google Sheet", short: "Live" },
+  cached: { full: "Đang dùng bản lưu", short: "Bản lưu" },
+  fallback: { full: "Chỉ có câu mẫu", short: "Mẫu" },
+};
+
+function currentStatus() {
+  if (state.source === "sheet") return "live";
+  if (state.loading) return "loading";
+  return state.source === "cached" ? "cached" : "fallback";
+}
+
+// One id per kind of incident per day, so a dismissed notice comes back for a new problem
+function incidentId() {
+  return `${state.source}:${state.reason}:${new Date().toDateString()}`;
+}
+
+function renderDataNotice() {
+  const isCached = state.source === "cached";
+  const dismissed = isCached && safeStorage.getItem(STORAGE_BANNER) === incidentId();
+  els.shareBanner.hidden = state.source === "sheet" || !state.warning || dismissed;
+  els.shareBanner.classList.toggle("is-danger", !isCached);
+  // Sample answers are not real shop data, so that notice must stay visible
+  els.dismissBannerBtn.hidden = !isCached;
+  els.shareBannerTitle.textContent = isCached
+    ? `Đang dùng bản lưu ${formatDataTime(state.updatedAt)}`
+    : "Chưa có dữ liệu thật, chỉ có câu mẫu";
+  els.shareBannerText.textContent = `${state.warning} ${
+    isCached ? "Giá có thể đã đổi, kiểm tra lại trước khi báo khách." : "Không dùng các câu này để báo khách."
+  }`;
+  els.retryBtn.disabled = state.manualRefreshing;
+  els.retryBtn.textContent = state.manualRefreshing ? "Đang thử…" : "Thử lại";
+
+  els.updatedAt.classList.toggle("is-stale", isCached);
+  const time = formatDataTime(state.updatedAt);
+  if (!time || state.source === "fallback") els.updatedAt.textContent = "";
+  else els.updatedAt.textContent = isCached ? `Bản lưu ${time}` : `Cập nhật ${time}`;
+}
+
 function renderStatus() {
-  els.statusPill.classList.remove("is-loading", "is-live", "is-fallback");
-  const mobile = isMobileLayout();
-  if (state.loading && !state.items.length) {
-    els.statusPill.classList.add("is-loading");
-    els.statusPill.textContent = mobile ? "Tải…" : "Đang tải dữ liệu…";
-    els.statusPill.setAttribute("aria-label", "Đang tải dữ liệu");
-  } else if (state.source === "sheet") {
-    els.statusPill.classList.add("is-live");
-    els.statusPill.textContent = mobile ? "Live" : "Đã đồng bộ Google Sheet";
-    els.statusPill.setAttribute("aria-label", "Đã đồng bộ Google Sheet");
-  } else {
-    els.statusPill.classList.add("is-fallback");
-    els.statusPill.textContent = mobile ? "Mẫu" : "Đang dùng dữ liệu mẫu";
-    els.statusPill.setAttribute("aria-label", "Đang dùng dữ liệu mẫu");
-  }
+  const status = currentStatus();
+  const label = STATUS_LABELS[status];
+  els.statusPill.className = `status-pill is-${status}`;
+  els.statusPill.textContent = isMobileLayout() ? label.short : label.full;
+  els.statusPill.setAttribute("aria-label", label.full);
 
   if (els.refreshBtn) {
     els.refreshBtn.disabled = state.manualRefreshing;
@@ -238,11 +268,7 @@ function renderStatus() {
     if (short) short.textContent = state.manualRefreshing ? "…" : "Mới";
   }
 
-  const dismissed = localStorage.getItem(STORAGE_BANNER) === "1";
-  const showBanner = state.source === "fallback" && state.warning && !dismissed;
-  els.shareBanner.hidden = !showBanner;
-  els.shareBannerText.textContent = state.warning || "";
-  els.updatedAt.textContent = formatTime(state.updatedAt);
+  renderDataNotice();
 }
 
 function renderFilterOptions(selectEl, items, selectedValue) {
@@ -654,27 +680,47 @@ function render() {
   renderResults();
 }
 
-function computeSignature(source, warning, items) {
-  return `${source}::${warning || ""}::${JSON.stringify(items)}`;
+// Only the rows matter here: a status change alone must not rebuild the list someone is reading
+function computeSignature(items) {
+  return JSON.stringify(items);
 }
 
 function applyPayload(data) {
   const nextItems = Array.isArray(data.items) ? data.items : [];
-  const nextSource = data.source === "sheet" ? "sheet" : "fallback";
+  const nextSource = ["sheet", "cached"].includes(data.source) ? data.source : "fallback";
   const nextWarning = data.warning || "";
-  const nextSig = computeSignature(nextSource, nextWarning, nextItems);
+  const nextSig = computeSignature(nextItems);
   const changed = nextSig !== state.dataSignature;
 
-  state.items = nextItems;
-  state.specs = buildProductSpecs(nextItems);
+  if (changed) {
+    state.items = nextItems;
+    state.specs = buildProductSpecs(nextItems);
+  }
   state.source = nextSource;
   state.warning = nextWarning;
+  state.reason = data.reason || "";
   state.dataSignature = nextSig;
   state.updatedAt = data.updatedAt || new Date().toISOString();
   if (state.source === "sheet") {
-    localStorage.removeItem(STORAGE_BANNER);
+    safeStorage.removeItem(STORAGE_BANNER);
+    writeSavedData(safeStorage, sheetTarget(), state);
   }
   return changed;
+}
+
+function sheetTarget() {
+  return { sheetId: state.sheetId, gid: state.sheetGid, sheetName: state.sheetName };
+}
+
+async function resolveData(data) {
+  if (data.source === "sheet") return data;
+  const isDefaultSheet = state.sheetId === DEFAULT_SHEET_ID && state.sheetGid === DEFAULT_SHEET_GID;
+  const snapshot = isDefaultSheet ? await loadSnapshot() : null;
+  return withLastGoodData(data, [
+    state.source === "fallback" ? null : state,
+    readSavedData(safeStorage, sheetTarget()),
+    snapshot,
+  ]);
 }
 
 async function loadFromApi(refresh) {
@@ -684,7 +730,10 @@ async function loadFromApi(refresh) {
   if (state.sheetGid) params.set("gid", state.sheetGid);
   else if (state.sheetName) params.set("sheet", state.sheetName);
   if (refresh) params.set("refresh", "1");
-  const response = await fetch(`/api/qa?${params.toString()}`, { cache: "no-store" });
+  const response = await fetch(`/api/qa?${params.toString()}`, {
+    cache: "no-store",
+    signal: requestTimeout(),
+  });
   const contentType = response.headers.get("content-type") || "";
   if (!response.ok || !contentType.includes("application/json")) {
     throw new Error("api-unavailable");
@@ -696,7 +745,27 @@ async function loadFromApi(refresh) {
   return data;
 }
 
+async function fetchLatest(refresh) {
+  try {
+    return await loadFromApi(refresh);
+  } catch {
+    return loadQaFromGoogleSheet(sheetTarget());
+  }
+}
+
+function announceRefresh() {
+  if (state.source === "sheet") showToast(`✓ Đã cập nhật ${state.items.length} dòng từ Sheet`);
+  else if (state.source === "cached") showToast("Sheet vẫn lỗi, tiếp tục dùng bản lưu");
+  else showToast("Chưa tải được dữ liệu thật");
+}
+
 async function loadData({ refresh = false, silent = false } = {}) {
+  if (silent && activeLoads > 0) return;
+  loadOrder += 1;
+  const order = loadOrder;
+  activeLoads += 1;
+  if (!silent) visibleLoads += 1;
+  lastLoadAt = Date.now();
   if (!silent) {
     state.loading = true;
     if (refresh) state.manualRefreshing = true;
@@ -704,31 +773,36 @@ async function loadData({ refresh = false, silent = false } = {}) {
     if (!state.items.length) renderResults();
   }
 
-  let changed = true;
+  let changed = false;
   try {
-    changed = applyPayload(await loadFromApi(refresh));
-  } catch {
-    try {
-      changed = applyPayload(
-        await loadQaFromGoogleSheet({
-          sheetId: state.sheetId,
-          sheetName: state.sheetName,
-          gid: state.sheetGid,
-        }),
-      );
-    } catch {
-      changed = applyPayload({
-        source: "fallback",
-        items: FALLBACK_ITEMS,
-        warning: PRIVATE_SHEET_WARNING,
-        updatedAt: new Date().toISOString(),
-      });
+    const data = await resolveData(await fetchLatest(refresh));
+    // A slow answer must not overwrite the result of a load that started after it
+    if (order > appliedOrder) {
+      appliedOrder = order;
+      changed = applyPayload(data);
     }
   } finally {
-    state.loading = false;
-    state.manualRefreshing = false;
-    if (changed || !silent) render();
+    activeLoads -= 1;
+    if (!silent) visibleLoads -= 1;
+    state.loading = visibleLoads > 0;
+    if (!visibleLoads) state.manualRefreshing = false;
+    if (changed) render();
     else renderStatus();
+    if (refresh) announceRefresh();
+  }
+}
+
+function showSavedDataFirst() {
+  const saved = readSavedData(safeStorage, sheetTarget());
+  if (!saved) return;
+  applyPayload({ ...saved, source: "cached" });
+  state.loading = true;
+  render();
+}
+
+function refreshIfStale() {
+  if (document.visibilityState === "visible" && Date.now() - lastLoadAt >= MIN_REFRESH_GAP_MS) {
+    loadData({ silent: true });
   }
 }
 
@@ -754,7 +828,7 @@ async function copyText(text, button, defaultLabel) {
   });
   button.classList.add("is-copied");
   button.textContent = "✓ Đã copy";
-  showToast("✓ Đã copy");
+  showToast(state.source === "sheet" ? "✓ Đã copy" : "✓ Đã copy · Dữ liệu cũ, kiểm tra lại giá");
   clearTimeout(copiedTimer);
   copiedTimer = setTimeout(() => {
     button.classList.remove("is-copied");
@@ -844,8 +918,12 @@ els.refreshBtn.addEventListener("click", () => {
   loadData({ refresh: true });
 });
 
+els.retryBtn.addEventListener("click", () => {
+  loadData({ refresh: true });
+});
+
 els.dismissBannerBtn.addEventListener("click", () => {
-  localStorage.setItem(STORAGE_BANNER, "1");
+  safeStorage.setItem(STORAGE_BANNER, incidentId());
   els.shareBanner.hidden = true;
 });
 
@@ -977,14 +1055,16 @@ window.matchMedia("(max-width: 640px)").addEventListener("change", () => {
 });
 
 renderModeTabs();
+showSavedDataFirst();
 if (isDesktopPointer()) {
   focusSearch();
 }
 loadData().finally(() => {
-  if (isDesktopPointer() && document.activeElement !== els.searchInput) {
+  // Saved data is usable before the load ends, so never pull focus away from what is being used
+  if (isDesktopPointer() && document.activeElement === document.body) {
     focusSearch();
   }
 });
-setInterval(() => {
-  if (document.visibilityState === "visible") loadData({ silent: true });
-}, 60_000);
+setInterval(refreshIfStale, REFRESH_EVERY_MS);
+document.addEventListener("visibilitychange", refreshIfStale);
+window.addEventListener("online", () => loadData({ silent: true }));

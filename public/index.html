@@ -44,12 +44,13 @@
           </div>
         </div>
 
-        <div id="shareBanner" class="banner" hidden>
+        <div id="shareBanner" class="banner" role="status" hidden>
           <div class="banner-copy">
-            <strong>Cần mở quyền xem Google Sheet</strong>
+            <strong id="shareBannerTitle"></strong>
             <p id="shareBannerText"></p>
           </div>
-          <button type="button" id="dismissBannerBtn" class="banner-close" aria-label="Đóng hướng dẫn">×</button>
+          <button type="button" id="retryBtn" class="btn btn-secondary banner-retry">Thử lại</button>
+          <button type="button" id="dismissBannerBtn" class="banner-close" aria-label="Đóng thông báo">×</button>
         </div>
       </header>
 

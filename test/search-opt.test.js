@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadQaData } from "../lib/sheets.js";
+import { SNAPSHOT } from "../test-support/sheet.js";
 import { highlightHtml, productGroup, searchItems } from "../public/search.js";
 
-test("optimized search handles shorthand, ambiguous stopwords, and natural hotline queries", async () => {
-  const payload = await loadQaData({ bypassCache: true });
-  assert.equal(payload.source, "sheet");
+test("optimized search handles shorthand, ambiguous stopwords, and natural hotline queries", () => {
+  const payload = SNAPSHOT;
   const { items } = payload;
 
   const cases = [
@@ -61,8 +60,8 @@ test("photo search highlights 'ảnh' without highlighting 'anh/chị'", () => {
   assert.doesNotMatch(html, /<mark>anh<\/mark>\/chị/);
 });
 
-test("synonym highlights do not create false fuzzy highlights or false product matches", async () => {
-  const payload = await loadQaData({ bypassCache: true });
+test("synonym highlights do not create false fuzzy highlights or false product matches", () => {
+  const payload = SNAPSHOT;
   const tq87Only = payload.items.filter((item) => item.product.startsWith("TQ87"));
   assert.equal(searchItems(tq87Only, "sao co so").length, 0);
 

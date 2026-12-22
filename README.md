@@ -58,7 +58,25 @@ Cột hàng 1:
 
 Để dữ liệu tự đồng bộ, mở Sheet → **Chia sẻ** → **Bất kỳ ai có đường liên kết** → **Người xem**.
 
-Nếu Sheet chưa công khai, ứng dụng dùng 10 câu hỏi mẫu và hiện hướng dẫn mở quyền xem.
+### Khi Sheet lỗi hoặc mất mạng
+
+Ứng dụng không thay dữ liệu thật bằng câu mẫu. Nó so giờ của các bản sau, dùng bản mới nhất và ghi rõ giờ của bản lưu:
+
+1. Bản tốt gần nhất ở máy chủ (bộ nhớ và cache của Cloudflare). Cache của Cloudflare chỉ hoạt động trên tên miền riêng hoặc Pages, không hoạt động trên địa chỉ `*.workers.dev`.
+2. Bản lưu trong trình duyệt của nhân viên (`localStorage`).
+3. `public/snapshot.json` đi kèm ứng dụng.
+
+10 câu mẫu trong `public/fallback.js` chỉ hiện khi không có bản nào ở trên. Ứng dụng tự thử lại mỗi phút và khi có mạng trở lại.
+
+Cập nhật bản đi kèm khi Sheet đang chạy tốt, rồi commit file:
+
+```bash
+npm run snapshot
+```
+
+Lệnh này không ghi đè nếu Sheet đang lỗi hoặc mất hơn 20% số dòng. Câu nào có số tài khoản hoặc số điện thoại được thay bằng lời nhắc hỏi quản lý, vì file này nằm trong lịch sử git.
+
+Sheet bị coi là lỗi khi hơn 5% số dòng có ô lỗi công thức hoặc hơn 20% số dòng thiếu câu trả lời. Dưới mức đó, ứng dụng chỉ ẩn các dòng có ô lỗi.
 
 API: `GET /api/qa?sheetId=...&gid=...` hoặc `GET /api/qa?sheetId=...&sheet=...`  
 Thêm `refresh=1` để bỏ cache và tải lại Sheet ngay.

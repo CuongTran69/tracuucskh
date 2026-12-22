@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadQaData } from "../lib/sheets.js";
+import { SHEET_CSV, csvResponse, stubFetch } from "../test-support/sheet.js";
 import { csvExportUrl, resolveSheetTarget } from "../lib/sheet-target.js";
 
 const NEW_SHEET_ID = "1tO8PTzZNT3m_O0NSeQmn97a64wXV2dPrkMSa4Y5bLXo";
 const NEW_SHEET_GID = "0";
 
-test("default Google Sheet fetch uses gid and returns synced Q&A rows", async () => {
+test("default Google Sheet fetch uses gid and returns synced Q&A rows", async (t) => {
+  stubFetch(t, () => csvResponse(SHEET_CSV));
   const target = resolveSheetTarget({});
   assert.equal(target.sheetId, NEW_SHEET_ID);
   assert.equal(target.gid, NEW_SHEET_GID);
@@ -49,7 +51,8 @@ test("Đổi Sheet still accepts a tab name or gid", () => {
   assert.match(csvExportUrl(byName.sheetId, byName), /sheet=/);
 });
 
-test("unreadable Google Sheet falls back to sample Q&A with a warning", async () => {
+test("unreadable Google Sheet falls back to sample Q&A with a warning", async (t) => {
+  stubFetch(t, () => new Response("<!doctype html><html></html>", { status: 401 }));
   const payload = await loadQaData({
     sheetId: "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     gid: NEW_SHEET_GID,

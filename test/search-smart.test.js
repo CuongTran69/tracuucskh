@@ -1,15 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadQaData } from "../lib/sheets.js";
+import { SNAPSHOT } from "../test-support/sheet.js";
 import { searchItems } from "../public/search.js";
 
 function rank(items, query) {
   return searchItems(items, query);
 }
 
-test("smart search ranks live CSKH questions for hotline queries", async () => {
-  const payload = await loadQaData({ bypassCache: true });
-  assert.equal(payload.source, "sheet");
+test("smart search ranks CSKH questions for hotline queries", () => {
+  const payload = SNAPSHOT;
   assert.ok(payload.items.length >= 59);
 
   const products = payload.items.map((item) => item.product);

@@ -100,4 +100,4 @@ export const FALLBACK_ITEMS = [
 ];
 
 export const PRIVATE_SHEET_WARNING =
-  "Google Sheet chưa mở quyền xem công khai nên ứng dụng đang dùng 10 câu hỏi mẫu. Để chỉnh sửa trên Sheet tự đồng bộ: mở Google Sheet → Chia sẻ (Share) → chọn “Bất kỳ ai có đường liên kết” → quyền “Người xem”. Sau đó bấm Làm mới.";
+  "Google Sheet đang khoá quyền xem.";

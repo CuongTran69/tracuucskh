@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "node server.js",
     "test": "node --test",
+    "snapshot": "node scripts/update-snapshot.mjs",
     "cf:dev": "npx wrangler dev",
     "pages:dev": "npx wrangler pages dev public"
   },
